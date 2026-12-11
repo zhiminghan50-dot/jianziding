@@ -538,6 +538,45 @@ export class RoomManager {
     this.broadcastState(ctx.room);
   }
 
+  handleVoice(
+    socket: Socket,
+    payload: { audio: Buffer | Uint8Array | ArrayBuffer; durationMs: number }
+  ): { ok: boolean; error?: string } {
+    const ctx = this.getContext(socket);
+    if (!ctx) return { ok: false, error: '未在房间内' };
+    if (!payload?.audio) return { ok: false, error: '语音数据为空' };
+
+    const buf = Buffer.isBuffer(payload.audio)
+      ? payload.audio
+      : payload.audio instanceof ArrayBuffer
+      ? Buffer.from(payload.audio)
+      : Buffer.from(payload.audio.buffer, payload.audio.byteOffset, payload.audio.byteLength);
+
+    if (buf.byteLength < 100) {
+      return { ok: false, error: '录音时间太短' };
+    }
+    if (buf.byteLength > 1.2 * 1024 * 1024) {
+      return { ok: false, error: '语音太长，请控制在 12 秒以内' };
+    }
+
+    const durationMs = Math.max(
+      300,
+      Math.min(15000, Math.round(Number(payload.durationMs) || 1000))
+    );
+    ctx.room.lastActivity = Date.now();
+
+    this.io.to(ctx.room.engine.roomCode).emit('room:voice', {
+      id: `voice_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      seatIndex: ctx.seat.seatIndex,
+      senderName: ctx.seat.name,
+      avatar: ctx.seat.avatar,
+      durationMs,
+      audio: buf,
+    });
+
+    return { ok: true };
+  }
+
   leaveCurrentRoom(socket: Socket, keepSeatOnReconnect = false): void {
     const mapping = this.socketToRoom.get(socket.id);
     if (!mapping) return;

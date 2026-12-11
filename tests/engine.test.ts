@@ -122,7 +122,7 @@ test('Bombs, 对红五通杀, and three-5s is only BOMB_3', () => {
   assert.equal(canBeat(b4_3, redFive), false);
 });
 
-test('对红四启炸 steals both BOMB_3 and BOMB_4, puts stolen cards into hand, and keeps lead', () => {
+test('对红四启炸 steals BOMB_3/BOMB_4, stays on table as 对4, and advances turn to next player (对5 or higher)', () => {
   const config: RoomConfig = {
     playerCount: 4,
     winMode: 'FIRST_OUT',
@@ -149,8 +149,13 @@ test('对红四启炸 steals both BOMB_3 and BOMB_4, puts stolen cards into hand
     makeCard('D', '4'),
     makeCard('C', '9'),
   ]);
+  // Seat 2 (下家) has 对5 + extra card
   state.seats[2]!.team = 'A';
-  state.seats[2]!.hand = [makeCard('S', '10')];
+  state.seats[2]!.hand = sortHandDesc([
+    makeCard('S', '5'),
+    makeCard('C', '5'),
+    makeCard('S', '10'),
+  ]);
   state.seats[3]!.team = 'B';
   state.seats[3]!.hand = [makeCard('S', 'J')];
 
@@ -162,13 +167,21 @@ test('对红四启炸 steals both BOMB_3 and BOMB_4, puts stolen cards into hand
   // Seat 1 uses 对红四 to 启炸 the 4-bomb!
   playCards(state, 1, ['H4', 'D4']);
   assert.equal(state.lastFX?.type, 'QIZHA');
-  assert.equal(state.activeTrick, null);
-  assert.equal(state.currentTurn, 1); // Seat 1 immediately gets lead!
   assert.equal(state.seats[1]!.hand.length, 5); // C9 + 4 stolen 8s
-  assert.equal(
-    state.seats[1]!.hand.filter((c) => c.rank === '8').length,
-    4
-  );
+  assert.equal(state.seats[1]!.hand.filter((c) => c.rank === '8').length, 4);
+
+  // 对红四 stays on table as a PAIR of 4s, and turn advances to Seat 2 (下家)!
+  assert.equal(state.activeTrick?.seatIndex, 1);
+  assert.equal(state.activeTrick?.pattern.type, 'PAIR');
+  assert.equal(state.activeTrick?.pattern.mainValue, 4);
+  assert.equal(state.currentTurn, 2);
+
+  // Seat 2 (下家) beats it cleanly with 对5!
+  playCards(state, 2, ['S5', 'C5']);
+  assert.equal(state.activeTrick?.seatIndex, 2);
+  assert.equal(state.activeTrick?.pattern.type, 'PAIR');
+  assert.equal(state.activeTrick?.pattern.mainValue, 5);
+  assert.equal(state.currentTurn, 3);
 });
 
 test('3-player 扣三张 bidding, dealing, and FIRST_OUT vs ALL_OUT win modes', () => {

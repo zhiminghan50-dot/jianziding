@@ -8,6 +8,11 @@ class SoundManager {
 
   private ensureContext(): AudioContext | null {
     if (this.muted || typeof window === 'undefined') return null;
+    return this.getAudioContext();
+  }
+
+  getAudioContext(): AudioContext | null {
+    if (typeof window === 'undefined') return null;
     try {
       if (!this.ctx) {
         const AudioCtx =
@@ -23,6 +28,14 @@ class SoundManager {
       return this.ctx;
     } catch {
       return null;
+    }
+  }
+
+  unlock(): void {
+    const ctx = this.getAudioContext();
+    if (!ctx) return;
+    if (ctx.state === 'suspended') {
+      void ctx.resume();
     }
   }
 

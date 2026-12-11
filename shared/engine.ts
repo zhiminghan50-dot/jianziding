@@ -16,6 +16,7 @@ import type {
   BidState,
   CallFriendState,
   Card,
+  CardPattern,
   FXEvent,
   GamePhase,
   PlayerCount,
@@ -423,34 +424,47 @@ export function playCards(
 
     addMultiplier(state, 2, '对红四启炸 ×2');
 
-    // Clear table trick so Qizha player immediately leads next!
-    for (const s of state.seats) {
-      if (s && s.seatIndex !== seatIndex && s.finishOrder === null) {
-        s.lastAction = null;
-      }
-    }
+    // 对红四 stays on table as a PAIR of 4s; turn passes to NEXT player (下家) who must beat 对4 (e.g. 对5 or higher) or pass!
+    const pairOfFoursPattern: CardPattern = {
+      type: 'PAIR',
+      mainValue: 4,
+      length: 2,
+      cards: pattern.cards,
+      label: '对红四 · 启炸 (对4)',
+    };
+
+    state.activeTrick = {
+      seatIndex,
+      pattern: pairOfFoursPattern,
+      cards: pattern.cards,
+    };
+    state.passedSinceTrick.clear();
+
     seat.lastAction = {
       type: 'QIZHA',
       cards: pattern.cards,
-      pattern,
+      pattern: pairOfFoursPattern,
       text: `启炸收牌 (+${stolenCards.length}张)`,
     };
-
-    state.activeTrick = null;
-    state.passedSinceTrick.clear();
-    state.currentTurn = seatIndex;
 
     state.lastFX = {
       id: nextFxId(),
       type: 'QIZHA',
       seatIndex,
       playerName: seat.name,
-      text: '对红四 · 启炸收牌！',
-      subtext: `${seat.name} 收走了 ${targetSeat.name} 的 ${stolenLabel} 并接管牌权`,
+      text: '对红四 · 启炸！',
+      subtext: `收走 ${targetSeat.name} 的 ${stolenLabel}`,
       cards: pattern.cards,
       stolenCards,
       fromSeatIndex: targetSeatIndex,
     };
+
+    const nextActive = findNextActiveSeat(state, seatIndex);
+    if (nextActive === null) {
+      finishRound(state, seat.team ?? 'A');
+      return;
+    }
+    state.currentTurn = nextActive;
     return;
   }
 

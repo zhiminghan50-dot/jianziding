@@ -140,6 +140,7 @@ if (fs.existsSync(DIST_DIR)) {
 
 const server = http.createServer(app);
 const io = new Server(server, {
+  maxHttpBufferSize: 2 * 1024 * 1024,
   cors: {
     origin: '*',
     methods: ['GET', 'POST'],
@@ -207,6 +208,17 @@ io.on('connection', (socket) => {
   socket.on('room:chat', (payload: { text: string }) => {
     roomManager.handleChat(socket, payload?.text ?? '');
   });
+
+  socket.on(
+    'room:voice',
+    (
+      payload: { audio: Buffer | Uint8Array | ArrayBuffer; durationMs: number },
+      cb
+    ) => {
+      const res = roomManager.handleVoice(socket, payload);
+      if (typeof cb === 'function') cb(res);
+    }
+  );
 
   socket.on('room:leave', () => {
     roomManager.leaveCurrentRoom(socket);

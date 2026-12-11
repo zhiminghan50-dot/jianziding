@@ -17,6 +17,8 @@ import type {
   RoomPublicState,
 } from '../../shared/types.ts';
 import { gameSocket } from '../services/socket.ts';
+import { voiceIntercom } from '../services/voice.ts';
+import { VoiceTalkButton } from './VoiceTalkButton.tsx';
 
 interface LobbyScreenProps {
   state: RoomPublicState;
@@ -34,11 +36,30 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const [copiedType, setCopiedType] = useState<'code' | 'link' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showQR, setShowQR] = useState(false);
+  const [speakingSeat, setSpeakingSeat] = useState<number | null>(null);
   const [serverInfo, setServerInfo] = useState<{
     primaryUrl: string;
     qrDataUrl: string;
     isPublic?: boolean;
   } | null>(null);
+
+  useEffect(() => {
+    const offVoice = gameSocket.onVoice((payload) => {
+      if (payload.seatIndex === state.mySeatIndex) {
+        setSpeakingSeat(payload.seatIndex);
+        window.setTimeout(() => {
+          setSpeakingSeat((cur) => (cur === payload.seatIndex ? null : cur));
+        }, Math.min(payload.durationMs, 2200));
+        return;
+      }
+      voiceIntercom.enqueuePlayback(
+        payload,
+        (p) => setSpeakingSeat(p.seatIndex),
+        (p) => setSpeakingSeat((cur) => (cur === p.seatIndex ? null : cur))
+      );
+    });
+    return offVoice;
+  }, [state.mySeatIndex]);
 
   useEffect(() => {
     const base = gameSocket.getServerBaseUrl();
@@ -233,11 +254,15 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             <div
               key={idx}
               style={{
+                position: 'relative',
                 borderRadius: 16,
                 padding: '10px 6px',
-                border: seat
-                  ? '1.5px solid rgba(255, 228, 148, 0.55)'
-                  : '1.5px dashed rgba(255, 228, 148, 0.3)',
+                border:
+                  speakingSeat === idx
+                    ? '2px solid #4ade80'
+                    : seat
+                    ? '1.5px solid rgba(255, 228, 148, 0.55)'
+                    : '1.5px dashed rgba(255, 228, 148, 0.3)',
                 background: seat
                   ? 'rgba(7, 34, 24, 0.84)'
                   : 'rgba(0, 0, 0, 0.24)',
@@ -247,6 +272,16 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
                 gap: 5,
               }}
             >
+              {speakingSeat === idx && (
+                <div className="voice-speaking-badge">
+                  <div className="voice-bars mini">
+                    <span />
+                    <span />
+                    <span />
+                  </div>
+                  <span>语音中</span>
+                </div>
+              )}
               {seat ? (
                 <>
                   <div className="ddz-avatar-frame">
@@ -333,7 +368,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
         )}
       </main>
 
-      {/* ==================== BOTTOM START BAR ==================== */}
+      {/* ==================== BOTTOM START + VOICE BAR ==================== */}
       <footer
         style={{
           position: 'relative',
@@ -344,6 +379,10 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           gap: 12,
         }}
       >
+        <VoiceTalkButton
+          onError={(msg) => setError(msg)}
+          onSent={() => setError(null)}
+        />
         {isHost ? (
           <>
             {emptyCount > 0 && (

@@ -148,6 +148,15 @@ export interface ChatMessage {
   timestamp: number;
 }
 
+export interface VoiceBroadcastPayload {
+  id: string;
+  seatIndex: number;
+  senderName: string;
+  avatar: string;
+  durationMs: number;
+  audio: ArrayBuffer | Uint8Array;
+}
+
 export interface PlayerPublicView {
   seatIndex: number;
   id: string;

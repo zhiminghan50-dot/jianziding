@@ -11,15 +11,17 @@ import {
   Zap,
 } from 'lucide-react';
 import { analyzePattern, canBeat, findBeatingMoves } from '../../shared/patterns.ts';
-import type { PlayerCount, RoomPublicState } from '../../shared/types.ts';
+import type { FXEvent, PlayerCount, RoomPublicState } from '../../shared/types.ts';
 import { gameSocket } from '../services/socket.ts';
 import { soundManager } from '../services/sound.ts';
+import { voiceIntercom } from '../services/voice.ts';
 import { CallFriendModal } from './CallFriendModal.tsx';
 import { CardHand } from './CardHand.tsx';
 import { PlayingCard } from './PlayingCard.tsx';
 import { SeatPanel } from './SeatPanel.tsx';
 import { SettlementModal } from './SettlementModal.tsx';
-import { SpecialFXOverlay } from './SpecialFXOverlay.tsx';
+import { SeatFXBurst } from './SpecialFXOverlay.tsx';
+import { VoiceTalkButton } from './VoiceTalkButton.tsx';
 
 interface TableScreenProps {
   state: RoomPublicState;
@@ -44,7 +46,6 @@ interface OpponentSlotSpec {
 function getLandscapeOpponentSlots(playerCount: PlayerCount): OpponentSlotSpec[] {
   switch (playerCount) {
     case 3:
-      // Classic Tencent DouDiZhu left & right seating!
       return [
         { style: { right: 14, top: '20%' }, side: 'right' },
         { style: { left: 14, top: '20%' }, side: 'left' },
@@ -92,6 +93,8 @@ export const TableScreen: React.FC<TableScreenProps> = ({
   const [chatInput, setChatInput] = useState('');
   const [shakeClass, setShakeClass] = useState('');
   const [countdown, setCountdown] = useState<number | null>(null);
+  const [liveFX, setLiveFX] = useState<FXEvent | null>(null);
+  const [speakingSeat, setSpeakingSeat] = useState<number | null>(null);
 
   const lastFxIdRef = useRef<string | null>(null);
   const lastPhaseRef = useRef(state.phase);
@@ -104,7 +107,29 @@ export const TableScreen: React.FC<TableScreenProps> = ({
     state.phase === 'BIDDING' &&
     state.bidState?.currentBidder === state.mySeatIndex;
 
-  // Live countdown ticker for DouDiZhu alarm clock
+  // Room-wide voice listener: plays all incoming voices (skipping own echo) and highlights speaker's seat!
+  useEffect(() => {
+    const offVoice = gameSocket.onVoice((payload) => {
+      if (payload.seatIndex === state.mySeatIndex) {
+        // Show brief indicator on my own avatar without playing local echo feedback
+        setSpeakingSeat(payload.seatIndex);
+        window.setTimeout(() => {
+          setSpeakingSeat((cur) => (cur === payload.seatIndex ? null : cur));
+        }, Math.min(payload.durationMs, 2200));
+        return;
+      }
+
+      voiceIntercom.enqueuePlayback(
+        payload,
+        (p) => setSpeakingSeat(p.seatIndex),
+        (p) =>
+          setSpeakingSeat((cur) => (cur === p.seatIndex ? null : cur))
+      );
+    });
+    return offVoice;
+  }, [state.mySeatIndex]);
+
+  // Live countdown ticker
   useEffect(() => {
     if (!state.turnDeadline || state.phase === 'FINISHED') {
       setCountdown(null);
@@ -151,28 +176,37 @@ export const TableScreen: React.FC<TableScreenProps> = ({
     }
   }, [state.activeTrick]);
 
+  // Trigger localized per-seat FX & sound (only shake subtly when YOU play a major bomb)
   useEffect(() => {
     const fx = state.lastFX;
     if (!fx || fx.id === lastFxIdRef.current) return;
     lastFxIdRef.current = fx.id;
-    soundManager.playFX(fx.type);
 
-    if (
-      fx.type === 'RED_FIVE_PAIR' ||
-      fx.type === 'BOMB_4' ||
-      fx.type === 'JOKER_PAIR' ||
-      fx.type === 'QIZHA'
-    ) {
-      setShakeClass('table-shake-lg');
-      const t = setTimeout(() => setShakeClass(''), 680);
-      return () => clearTimeout(t);
+    soundManager.playFX(fx.type);
+    setLiveFX(fx);
+
+    const clearFxTimer = setTimeout(() => {
+      setLiveFX((cur) => (cur?.id === fx.id ? null : cur));
+    }, 2200);
+
+    let shakeTimer: ReturnType<typeof setTimeout> | null = null;
+    if (fx.seatIndex === state.mySeatIndex) {
+      if (
+        fx.type === 'RED_FIVE_PAIR' ||
+        fx.type === 'BOMB_4' ||
+        fx.type === 'JOKER_PAIR' ||
+        fx.type === 'QIZHA'
+      ) {
+        setShakeClass('table-shake-sm');
+        shakeTimer = setTimeout(() => setShakeClass(''), 440);
+      }
     }
-    if (fx.type === 'BOMB_3') {
-      setShakeClass('table-shake-sm');
-      const t = setTimeout(() => setShakeClass(''), 440);
-      return () => clearTimeout(t);
-    }
-  }, [state.lastFX]);
+
+    return () => {
+      clearTimeout(clearFxTimer);
+      if (shakeTimer) clearTimeout(shakeTimer);
+    };
+  }, [state.lastFX, state.mySeatIndex]);
 
   useEffect(() => {
     if (
@@ -214,6 +248,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
   }, [isMyTurn, selectedPattern, state.activeTrick]);
 
   const handlePlay = async () => {
+    soundManager.unlock();
     const ids = Array.from(selectedIds);
     if (ids.length === 0) {
       showToast('请先点击或滑动选择要出的牌');
@@ -228,6 +263,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
   };
 
   const handleQuickQizha = async () => {
+    soundManager.unlock();
     const res = await gameSocket.play(['H4', 'D4']);
     if (!res.ok) {
       showToast(res.error || '无法启炸');
@@ -237,6 +273,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
   };
 
   const handlePass = async () => {
+    soundManager.unlock();
     soundManager.playPass();
     const res = await gameSocket.pass();
     if (!res.ok) {
@@ -247,6 +284,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
   };
 
   const handleHint = () => {
+    soundManager.unlock();
     if (availableMoves.length === 0) {
       showToast('没有能压过上家的牌，请点“不出”');
       return;
@@ -296,6 +334,8 @@ export const TableScreen: React.FC<TableScreenProps> = ({
       : '待定';
 
   const latestChat = state.chat[state.chat.length - 1];
+  const myFX =
+    liveFX && liveFX.seatIndex === state.mySeatIndex ? liveFX : null;
 
   return (
     <div
@@ -329,7 +369,6 @@ export const TableScreen: React.FC<TableScreenProps> = ({
           borderBottom: '1px solid rgba(255, 228, 148, 0.16)',
         }}
       >
-        {/* Left: Exit + Room Info */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <button
             className="ddz-btn-ghost"
@@ -347,6 +386,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               padding: '3px 9px',
               borderRadius: 999,
               border: '1px solid rgba(255,228,148,0.28)',
+              whiteSpace: 'nowrap',
             }}
           >
             房 {state.roomCode} · 第{state.roundNumber}局
@@ -359,13 +399,14 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               background: 'rgba(0,0,0,0.28)',
               padding: '2px 8px',
               borderRadius: 999,
+              whiteSpace: 'nowrap',
             }}
           >
             {state.config.winMode === 'FIRST_OUT' ? '首出即胜' : '全员出完'}
           </span>
         </div>
 
-        {/* Center: Classic Recessed Bottom-Card Tray / Called Card / Multiplier */}
+        {/* Center: Bottom-Card Tray / Called Friend / Multiplier */}
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           {state.config.playerCount === 3 &&
             state.revealedBottomCards.length > 0 && (
@@ -417,6 +458,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               fontSize: 11.5,
               fontWeight: 900,
               color: '#fff4c2',
+              whiteSpace: 'nowrap',
             }}
           >
             倍数 ×{state.multiplier}
@@ -452,7 +494,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
 
       {/* ==================== MIDDLE WIDESCREEN ARENA ==================== */}
       <div style={{ position: 'relative', flex: 1, width: '100%' }}>
-        {/* All Opponent Seats around the table */}
+        {/* All Opponent Seats — each seat renders ONLY its own localized FX & voice wave! */}
         {opponents.map(({ seat, slot }) => (
           <SeatPanel
             key={seat.seatIndex}
@@ -466,10 +508,12 @@ export const TableScreen: React.FC<TableScreenProps> = ({
             playerCount={n}
             positionStyle={slot.style}
             side={slot.side}
+            activeFX={liveFX && liveFX.seatIndex === seat.seatIndex ? liveFX : null}
+            isSpeaking={speakingSeat === seat.seatIndex}
           />
         ))}
 
-        {/* Center Status / My Own Played Cards / Qizha Alert */}
+        {/* My Own Play Area & Action Bar */}
         <div
           style={{
             position: 'absolute',
@@ -485,7 +529,10 @@ export const TableScreen: React.FC<TableScreenProps> = ({
             pointerEvents: 'none',
           }}
         >
-          {/* Toast message */}
+          {/* Localized FX ONLY when I myself triggered it */}
+          {myFX && <SeatFXBurst fx={myFX} />}
+
+          {/* Toast feedback */}
           {toast && (
             <div
               style={{
@@ -502,7 +549,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
             </div>
           )}
 
-          {/* Qizha Flashing Alert */}
+          {/* Qizha Alert */}
           {state.canQizha && (
             <div
               style={{
@@ -513,16 +560,23 @@ export const TableScreen: React.FC<TableScreenProps> = ({
                 padding: '4px 14px',
                 borderRadius: 999,
                 border: '1.5px solid #7ef3ff',
-                boxShadow: '0 0 18px rgba(0, 226, 255, 0.65)',
+                boxShadow: '0 0 16px rgba(0, 226, 255, 0.6)',
               }}
             >
-              ⚡ 发现炸弹！点击【对红四·启炸】把炸弹收进手牌！
+              ⚡ 发现炸弹！点【对红四·启炸】收走炸弹，对红四留桌由下家接对5或更大
             </div>
           )}
 
-          {/* My own last played cards / pass stamp (when not my turn) */}
+          {/* My own last played cards / pass stamp */}
           {!isMyTurn && me?.lastAction && state.phase === 'PLAYING' && (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 2,
+              }}
+            >
               {me.lastAction.cards && me.lastAction.cards.length > 0 ? (
                 <div style={{ display: 'flex', alignItems: 'center' }}>
                   {me.lastAction.cards.map((c, idx) => (
@@ -538,10 +592,24 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               ) : (
                 <div className="pass-stamp">{me.lastAction.text}</div>
               )}
+              {me.lastAction.type === 'QIZHA' && (
+                <span
+                  style={{
+                    fontSize: 10,
+                    fontWeight: 900,
+                    color: '#7ef3ff',
+                    background: 'rgba(2, 62, 138, 0.9)',
+                    padding: '1px 8px',
+                    borderRadius: 999,
+                    border: '1px solid #7ef3ff',
+                  }}
+                >
+                  ⚡ 启炸(按对4等下家接)
+                </span>
+              )}
             </div>
           )}
 
-          {/* Phase hints */}
           {state.phase === 'BIDDING' && !isMyBid && (
             <div className="pass-stamp" style={{ fontSize: 13, letterSpacing: 1 }}>
               等待 {state.seats[state.bidState?.currentBidder ?? 0]?.name} 叫庄拿底牌...
@@ -556,7 +624,6 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               </div>
             )}
 
-          {/* Bidding Action Buttons (DouDiZhu style!) */}
           {isMyBid && (
             <div
               style={{
@@ -586,7 +653,6 @@ export const TableScreen: React.FC<TableScreenProps> = ({
             </div>
           )}
 
-          {/* Playing Action Bar (Exact Happy DouDiZhu floating horizontal bar!) */}
           {isMyTurn && (
             <div
               style={{
@@ -677,7 +743,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
         )}
       </div>
 
-      {/* ==================== BOTTOM WIDESCREEN HAND + MY PROFILE ==================== */}
+      {/* ==================== BOTTOM HAND + MY PROFILE + PUSH-TO-TALK MIC ==================== */}
       <footer
         style={{
           position: 'relative',
@@ -690,23 +756,37 @@ export const TableScreen: React.FC<TableScreenProps> = ({
             'linear-gradient(0deg, rgba(3, 16, 11, 0.92) 0%, rgba(3, 16, 11, 0.45) 70%, transparent 100%)',
         }}
       >
-        {/* Bottom-Left: My Compact Avatar & Team Badge (just like Happy DouDiZhu!) */}
+        {/* Bottom-Left: My Compact Avatar & Team Badge */}
         {me && (
           <div
             style={{
+              position: 'relative',
               display: 'flex',
               alignItems: 'center',
               gap: 7,
               padding: '5px 9px',
               borderRadius: 12,
               background: 'rgba(4, 24, 17, 0.88)',
-              border: isMyTurn
-                ? '1.5px solid #ffe88e'
-                : '1px solid rgba(255, 228, 148, 0.3)',
+              border:
+                speakingSeat === state.mySeatIndex
+                  ? '2px solid #4ade80'
+                  : isMyTurn
+                  ? '1.5px solid #ffe88e'
+                  : '1px solid rgba(255, 228, 148, 0.3)',
               flexShrink: 0,
               marginBottom: 4,
             }}
           >
+            {speakingSeat === state.mySeatIndex && (
+              <div className="voice-speaking-badge">
+                <div className="voice-bars mini">
+                  <span />
+                  <span />
+                  <span />
+                </div>
+                <span>已发语音</span>
+              </div>
+            )}
             <div
               className={`ddz-avatar-frame ${isMyTurn ? 'active-turn' : ''}`}
               style={{ width: 38, height: 38, fontSize: 20, borderRadius: 10 }}
@@ -717,7 +797,14 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               <div style={{ fontSize: 12, fontWeight: 900, color: '#fff8de' }}>
                 {me.name}
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  marginTop: 2,
+                }}
+              >
                 <span
                   style={{
                     fontSize: 9.5,
@@ -771,6 +858,15 @@ export const TableScreen: React.FC<TableScreenProps> = ({
             🏆 你已第 {me?.finishOrder ?? 1} 游出完，观战队友冲刺中...
           </div>
         )}
+
+        {/* Bottom-Right: Push-to-Talk Room Voice Button */}
+        <div style={{ flexShrink: 0, marginBottom: 6 }}>
+          <VoiceTalkButton
+            compact
+            onError={showToast}
+            onSent={(sec) => showToast(`🎙️ 已发送 ${sec}秒 全房语音`)}
+          />
+        </div>
       </footer>
 
       {/* ==================== QUICK CHAT MODAL ==================== */}
@@ -871,9 +967,6 @@ export const TableScreen: React.FC<TableScreenProps> = ({
           onLeave={onLeave}
         />
       )}
-
-      {/* ==================== SPECIAL VFX OVERLAY ==================== */}
-      <SpecialFXOverlay fx={state.lastFX} playerCount={n} />
     </div>
   );
 };

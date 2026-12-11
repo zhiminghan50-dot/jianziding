@@ -134,8 +134,8 @@ export const App: React.FC = () => {
     gameSocket.connect(url);
   };
 
-  // Force true landscape dimensions on portrait phones (even when iPhone Portrait Lock is ON!)
-  const forceRotatePortrait = viewport.h > viewport.w && viewport.w <= 768;
+  // Strictly landscape-only everywhere: whenever screen height > width, force 90deg landscape stage!
+  const forceRotatePortrait = viewport.h > viewport.w;
   const stageStyle: React.CSSProperties = forceRotatePortrait
     ? {
         position: 'fixed',

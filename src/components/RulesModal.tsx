@@ -77,7 +77,7 @@ export const RulesModal: React.FC<RulesModalProps> = ({ open, onClose }) => {
             <ul style={{ margin: '4px 0 0', paddingLeft: 16, color: '#dfece4' }}>
               <li><b style={{ color: '#ff8a8a' }}>🔥 对红五（♥5 + ♦5）</b>：全场绝对最大，通杀双王及所有炸弹（三张 5 仅算普通三张炸弹）。</li>
               <li><b>👑 双王 &gt; 💥 四张轰 &gt; 💣 三张炸弹</b>。</li>
-              <li><b style={{ color: '#7ef3ff' }}>⚡ 对红四 · 启炸（♥4 + ♦4）</b>：面对别家<b>三张炸弹或四张轰</b>时，直接收进自己手牌并接管牌权！</li>
+              <li><b style={{ color: '#7ef3ff' }}>⚡ 对红四 · 启炸（♥4 + ♦4）</b>：面对别家<b>三张炸弹或四张轰</b>时，直接把对方炸弹收进自己手牌，打出的对红四留在桌上按<b>对 4</b>算，由下家出对 5 或更大的牌接牌！</li>
             </ul>
           </div>
 

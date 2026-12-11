@@ -1,6 +1,7 @@
 import React from 'react';
-import type { PlayerCount, PlayerPublicView } from '../../shared/types.ts';
+import type { FXEvent, PlayerCount, PlayerPublicView } from '../../shared/types.ts';
 import { PlayingCard } from './PlayingCard.tsx';
+import { SeatFXBurst } from './SpecialFXOverlay.tsx';
 
 interface SeatPanelProps {
   seat: PlayerPublicView;
@@ -9,6 +10,8 @@ interface SeatPanelProps {
   playerCount: PlayerCount;
   positionStyle: React.CSSProperties;
   side: 'left' | 'right' | 'top';
+  activeFX: FXEvent | null;
+  isSpeaking: boolean;
 }
 
 export const SeatPanel: React.FC<SeatPanelProps> = ({
@@ -18,6 +21,8 @@ export const SeatPanel: React.FC<SeatPanelProps> = ({
   playerCount,
   positionStyle,
   side,
+  activeFX,
+  isSpeaking,
 }) => {
   const teamBg =
     seat.visibleTeam === 'A'
@@ -29,20 +34,35 @@ export const SeatPanel: React.FC<SeatPanelProps> = ({
   const profileCard = (
     <div
       style={{
+        position: 'relative',
         display: 'flex',
         flexDirection: side === 'top' ? 'row' : 'column',
         alignItems: 'center',
         gap: side === 'top' ? 6 : 3,
-        background: 'rgba(4, 24, 17, 0.82)',
-        border: isCurrentTurn
+        background: 'rgba(4, 24, 17, 0.84)',
+        border: isSpeaking
+          ? '2px solid #4ade80'
+          : isCurrentTurn
           ? '1.5px solid #ffe88e'
           : '1px solid rgba(255, 228, 148, 0.28)',
+        boxShadow: isSpeaking ? '0 0 18px rgba(74, 222, 128, 0.7)' : undefined,
         borderRadius: 12,
         padding: side === 'top' ? '4px 8px' : '5px 7px',
         backdropFilter: 'blur(4px)',
         minWidth: side === 'top' ? 132 : 76,
       }}
     >
+      {isSpeaking && (
+        <div className="voice-speaking-badge">
+          <div className="voice-bars mini">
+            <span />
+            <span />
+            <span />
+          </div>
+          <span>语音中</span>
+        </div>
+      )}
+
       <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
         <div
           className={`ddz-avatar-frame ${isCurrentTurn ? 'active-turn' : ''}`}
@@ -162,7 +182,7 @@ export const SeatPanel: React.FC<SeatPanelProps> = ({
     </div>
   );
 
-  // Played Cards / Pass Stamp / Live Alarm Clock towards table center
+  // Played Cards / Pass Stamp / Live Alarm Clock / Localized Seat FX right in front of THIS player!
   const actionZone = (
     <div
       style={{
@@ -178,6 +198,8 @@ export const SeatPanel: React.FC<SeatPanelProps> = ({
         minWidth: 36,
       }}
     >
+      {activeFX && <SeatFXBurst fx={activeFX} />}
+
       {isCurrentTurn && countdown !== null && (
         <div className={`ddz-clock ${countdown <= 5 ? 'urgent' : ''}`}>
           {countdown}
@@ -187,7 +209,14 @@ export const SeatPanel: React.FC<SeatPanelProps> = ({
       {seat.lastAction && !isCurrentTurn && (
         <>
           {seat.lastAction.cards && seat.lastAction.cards.length > 0 ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+            <div
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 2,
+              }}
+            >
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 {seat.lastAction.cards.map((c, idx) => (
                   <PlayingCard
@@ -214,7 +243,7 @@ export const SeatPanel: React.FC<SeatPanelProps> = ({
                     border: '1px solid #7ef3ff',
                   }}
                 >
-                  ⚡ 启炸收牌
+                  ⚡ 启炸(按对4接)
                 </span>
               )}
             </div>

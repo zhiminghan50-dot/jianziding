@@ -1,5 +1,9 @@
 import { io, type Socket } from 'socket.io-client';
-import type { RoomConfig, RoomPublicState } from '../../shared/types.ts';
+import type {
+  RoomConfig,
+  RoomPublicState,
+  VoiceBroadcastPayload,
+} from '../../shared/types.ts';
 
 const PLAYER_ID_KEY = 'jzd_player_id';
 const PROFILE_KEY = 'jzd_profile';
@@ -95,6 +99,7 @@ class GameSocketClient {
   private currentUrl = '';
   private stateListeners = new Set<(state: RoomPublicState) => void>();
   private connListeners = new Set<(connected: boolean) => void>();
+  private voiceListeners = new Set<(payload: VoiceBroadcastPayload) => void>();
 
   connect(serverUrl?: string): Socket {
     const targetUrl = (serverUrl ?? getSavedServerUrl()) || window.location.origin;
@@ -125,6 +130,9 @@ class GameSocketClient {
     s.on('room:state', (state: RoomPublicState) => {
       this.stateListeners.forEach((fn) => fn(state));
     });
+    s.on('room:voice', (payload: VoiceBroadcastPayload) => {
+      this.voiceListeners.forEach((fn) => fn(payload));
+    });
 
     this.socket = s;
     return s;
@@ -146,6 +154,11 @@ class GameSocketClient {
   onConnectionChange(fn: (connected: boolean) => void): () => void {
     this.connListeners.add(fn);
     return () => this.connListeners.delete(fn);
+  }
+
+  onVoice(fn: (payload: VoiceBroadcastPayload) => void): () => void {
+    this.voiceListeners.add(fn);
+    return () => this.voiceListeners.delete(fn);
   }
 
   private emitAck<TRes>(event: string, payload?: unknown): Promise<TRes> {
@@ -224,6 +237,13 @@ class GameSocketClient {
 
   sendChat(text: string): void {
     this.connect().emit('room:chat', { text });
+  }
+
+  sendVoice(
+    audio: ArrayBuffer,
+    durationMs: number
+  ): Promise<{ ok: boolean; error?: string }> {
+    return this.emitAck('room:voice', { audio, durationMs });
   }
 
   leaveRoom(): void {
