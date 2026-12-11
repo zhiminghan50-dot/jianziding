@@ -29,6 +29,28 @@ export const App: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [initialRoomCode] = useState<string>(() => readRoomParamFromUrl());
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? window.innerWidth : 844,
+    h: typeof window !== 'undefined' ? window.innerHeight : 390,
+  }));
+
+  useEffect(() => {
+    const syncViewport = () => {
+      const vv = window.visualViewport;
+      const w = Math.round(vv?.width || window.innerWidth);
+      const h = Math.round(vv?.height || window.innerHeight);
+      setViewport({ w, h });
+    };
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', syncViewport);
+    window.visualViewport?.addEventListener('resize', syncViewport);
+    return () => {
+      window.removeEventListener('resize', syncViewport);
+      window.removeEventListener('orientationchange', syncViewport);
+      window.visualViewport?.removeEventListener('resize', syncViewport);
+    };
+  }, []);
 
   useEffect(() => {
     StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
@@ -112,8 +134,31 @@ export const App: React.FC = () => {
     gameSocket.connect(url);
   };
 
+  // Force true landscape dimensions on portrait phones (even when iPhone Portrait Lock is ON!)
+  const forceRotatePortrait = viewport.h > viewport.w && viewport.w <= 768;
+  const stageStyle: React.CSSProperties = forceRotatePortrait
+    ? {
+        position: 'fixed',
+        width: viewport.h,
+        height: viewport.w,
+        top: '50%',
+        left: '50%',
+        transform: 'translate(-50%, -50%) rotate(90deg)',
+        transformOrigin: 'center center',
+      }
+    : {
+        position: 'fixed',
+        inset: 0,
+        width: '100%',
+        height: '100%',
+        transform: 'none',
+      };
+
   return (
-    <div className="landscape-stage">
+    <div
+      className={`landscape-stage ${forceRotatePortrait ? 'is-rotated' : ''}`}
+      style={stageStyle}
+    >
       {!roomState ? (
         <HomeScreen
           profile={profile}
