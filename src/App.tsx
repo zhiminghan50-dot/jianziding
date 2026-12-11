@@ -15,8 +15,7 @@ import {
 function readRoomParamFromUrl(): string {
   try {
     const params = new URLSearchParams(window.location.search);
-    const code = (params.get('room') || '').replace(/\D/g, '').slice(0, 6);
-    return code;
+    return (params.get('room') || '').replace(/\D/g, '').slice(0, 6);
   } catch {
     return '';
   }
@@ -32,9 +31,15 @@ export const App: React.FC = () => {
   const [initialRoomCode] = useState<string>(() => readRoomParamFromUrl());
 
   useEffect(() => {
-    // Configure native Capacitor status bar when running inside iOS/Android App
     StatusBar.setStyle({ style: Style.Dark }).catch(() => {});
-    StatusBar.setBackgroundColor({ color: '#0b2d1f' }).catch(() => {});
+    StatusBar.setBackgroundColor({ color: '#051e15' }).catch(() => {});
+    // Request native screen orientation lock where supported (Android Chrome / PWA)
+    try {
+      // @ts-expect-error ScreenOrientation.lock is optional in browsers
+      window.screen?.orientation?.lock?.('landscape')?.catch?.(() => {});
+    } catch {
+      // fallback CSS rotation handles portrait phones automatically
+    }
 
     gameSocket.connect();
     setConnected(gameSocket.isConnected());
@@ -108,7 +113,7 @@ export const App: React.FC = () => {
   };
 
   return (
-    <>
+    <div className="landscape-stage">
       {!roomState ? (
         <HomeScreen
           profile={profile}
@@ -137,6 +142,6 @@ export const App: React.FC = () => {
       )}
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
-    </>
+    </div>
   );
 };

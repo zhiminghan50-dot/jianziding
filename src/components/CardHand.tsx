@@ -17,7 +17,7 @@ export const CardHand: React.FC<CardHandProps> = ({
   onChangeSelected,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const [containerWidth, setContainerWidth] = useState(360);
+  const [containerWidth, setContainerWidth] = useState(640);
   const dragStateRef = useRef<{
     active: boolean;
     mode: 'select' | 'deselect';
@@ -27,7 +27,7 @@ export const CardHand: React.FC<CardHandProps> = ({
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const update = () => setContainerWidth(el.clientWidth || 360);
+    const update = () => setContainerWidth(el.clientWidth || 640);
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
@@ -52,11 +52,8 @@ export const CardHand: React.FC<CardHandProps> = ({
     if (!drag.active || drag.visited.has(cardId)) return;
     drag.visited.add(cardId);
     const next = new Set(selectedIds);
-    if (drag.mode === 'select') {
-      next.add(cardId);
-    } else {
-      next.delete(cardId);
-    }
+    if (drag.mode === 'select') next.add(cardId);
+    else next.delete(cardId);
     soundManager.playSelect();
     onChangeSelected(next);
   };
@@ -81,21 +78,18 @@ export const CardHand: React.FC<CardHandProps> = ({
     const target = document.elementFromPoint(e.clientX, e.clientY);
     const cardEl = target?.closest?.('[data-card-id]') as HTMLElement | null;
     const cardId = cardEl?.dataset?.cardId;
-    if (cardId) {
-      applyCardDrag(cardId);
-    }
+    if (cardId) applyCardDrag(cardId);
   };
 
-  // Compute dynamic overlap so all cards fit cleanly without overflowing mobile screens
-  const isCompact = containerWidth < 540;
-  const cardWidth = isCompact ? 56 : 66;
+  // Generous widescreen spacing — easy to read & tap even with 20 cards!
+  const cardWidth = containerWidth < 520 ? 60 : 68;
   const count = cards.length;
-  const maxAvailable = Math.max(220, containerWidth - 20);
-  const idealStep = isCompact ? 30 : 36;
+  const maxAvailable = Math.max(280, containerWidth - 16);
+  const idealStep = containerWidth < 520 ? 32 : 40;
   const step =
     count <= 1
       ? cardWidth
-      : Math.min(idealStep, Math.max(16, (maxAvailable - cardWidth) / (count - 1)));
+      : Math.min(idealStep, Math.max(22, (maxAvailable - cardWidth) / (count - 1)));
   const negativeMargin = Math.round(step - cardWidth);
 
   return (
@@ -103,12 +97,12 @@ export const CardHand: React.FC<CardHandProps> = ({
       ref={containerRef}
       onPointerMove={handlePointerMove}
       style={{
+        flex: 1,
         width: '100%',
         display: 'flex',
         justifyContent: 'center',
         alignItems: 'flex-end',
-        minHeight: isCompact ? 108 : 122,
-        padding: '22px 8px 4px',
+        padding: '18px 6px 2px',
         touchAction: 'none',
       }}
     >

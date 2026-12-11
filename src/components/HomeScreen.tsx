@@ -2,12 +2,14 @@ import React, { useState } from 'react';
 import {
   BookOpen,
   Bot,
+  Delete,
   DoorOpen,
-  PlusCircle,
+  Edit3,
   Server,
   Users,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
 import type {
   PlayerCount,
@@ -38,11 +40,43 @@ interface HomeScreenProps {
   loading: boolean;
 }
 
-const PLAYER_OPTIONS: { count: PlayerCount; title: string; desc: string }[] = [
-  { count: 3, title: '3 人局', desc: '扣三张 · 1打2' },
-  { count: 4, title: '4 人经典', desc: '双红A找朋友' },
-  { count: 5, title: '5 人局', desc: '双王 2打3' },
-  { count: 6, title: '6 人局', desc: '双王 2打4' },
+const MODE_CARDS: {
+  count: PlayerCount;
+  title: string;
+  subtitle: string;
+  icon: string;
+  theme: 'amber' | 'emerald' | 'royal' | 'crimson';
+  ribbon?: string;
+}[] = [
+  {
+    count: 3,
+    title: '3人扣三张',
+    subtitle: '54张抢底 · 1打2',
+    icon: '👑',
+    theme: 'amber',
+  },
+  {
+    count: 4,
+    title: '4人经典局',
+    subtitle: '双红A找朋友 · 2v2',
+    icon: '🔥',
+    theme: 'emerald',
+    ribbon: '热门',
+  },
+  {
+    count: 5,
+    title: '5人双王局',
+    subtitle: '大小王同队 · 2打3',
+    icon: '⚡',
+    theme: 'royal',
+  },
+  {
+    count: 6,
+    title: '6人双王局',
+    subtitle: '大小王同队 · 2打4',
+    icon: '🃏',
+    theme: 'crimson',
+  },
 ];
 
 export const HomeScreen: React.FC<HomeScreenProps> = ({
@@ -60,11 +94,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [playerCount, setPlayerCount] = useState<PlayerCount>(4);
   const [winMode, setWinMode] = useState<WinMode>('FIRST_OUT');
   const [teamVisibility, setTeamVisibility] = useState<TeamVisibility>('HIDDEN');
+  const [joinOpen, setJoinOpen] = useState(Boolean(initialRoomCode));
   const [joinCode, setJoinCode] = useState(initialRoomCode);
-  const [activeTab, setActiveTab] = useState<'create' | 'join'>(
-    initialRoomCode ? 'join' : 'create'
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [serverOpen, setServerOpen] = useState(
+    isNativeCapacitor() && !getSavedServerUrl()
   );
-  const [showServerPanel, setShowServerPanel] = useState(isNativeCapacitor());
   const [serverInput, setServerInput] = useState(getSavedServerUrl());
   const lastRoom = getLastRoom();
 
@@ -83,559 +118,635 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const handleSaveServer = () => {
     saveServerUrl(serverInput);
     onReconnectServer(serverInput);
-    setShowServerPanel(false);
+    setServerOpen(false);
+  };
+
+  const pressDigit = (d: string) => {
+    setJoinCode((prev) => (prev.length < 6 ? prev + d : prev));
   };
 
   return (
     <div
-      className="felt-backdrop scroll-y"
+      className="ddz-hall-bg"
       style={{
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
         padding:
-          'calc(14px + var(--safe-top)) 14px calc(22px + var(--safe-bottom))',
+          '8px calc(14px + var(--safe-right)) 10px calc(14px + var(--safe-left))',
       }}
     >
-      <div
+      {/* ==================== TOP HEADER BAR ==================== */}
+      <header
         style={{
-          maxWidth: 520,
-          margin: '0 auto',
           display: 'flex',
-          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'space-between',
           gap: 10,
+          padding: '4px 10px',
+          borderRadius: 14,
+          background: 'rgba(4, 22, 16, 0.72)',
+          border: '1px solid rgba(255, 226, 138, 0.25)',
         }}
       >
-        {/* Top Header */}
-        <div
+        {/* Left: Profile */}
+        <button
+          onClick={() => setProfileOpen(true)}
           style={{
             display: 'flex',
             alignItems: 'center',
-            justifyContent: 'space-between',
+            gap: 8,
+            background: 'transparent',
+            border: 'none',
+            padding: 0,
+            cursor: 'pointer',
+            color: '#fff',
+            textAlign: 'left',
           }}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <img
-              src="/icon-192.png"
-              alt="黄骅尖子顶"
+          <div
+            className="ddz-avatar-frame"
+            style={{ width: 38, height: 38, fontSize: 20, borderRadius: 10 }}
+          >
+            {profile.avatar}
+          </div>
+          <div>
+            <div
               style={{
-                width: 48,
-                height: 48,
-                borderRadius: 12,
-                boxShadow: '0 4px 14px rgba(0,0,0,0.5)',
+                fontSize: 13.5,
+                fontWeight: 900,
+                color: '#fff6d6',
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
               }}
-            />
-            <div>
-              <h1
-                style={{
-                  margin: 0,
-                  fontSize: 22,
-                  fontWeight: 900,
-                  color: '#ffe28a',
-                  letterSpacing: 2,
-                  textShadow: '0 2px 6px rgba(0,0,0,0.6)',
-                }}
-              >
-                黄骅尖子顶
-              </h1>
-              <div
-                style={{
-                  fontSize: 12,
-                  color: '#b7dec7',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
-                }}
-              >
-                <span>地道打娘娘 · 好友联机版</span>
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 3,
-                    fontSize: 11,
-                    color: connected ? '#6ee7b7' : '#fca5a5',
-                  }}
-                >
-                  {connected ? <Wifi size={12} /> : <WifiOff size={12} />}
-                  {connected ? '已连线' : '连接中'}
-                </span>
-              </div>
+            >
+              {profile.name}
+              <Edit3 size={12} color="#ffe28a" />
+            </div>
+            <div
+              style={{
+                fontSize: 10.5,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                color: connected ? '#6ee7b7' : '#fca5a5',
+              }}
+            >
+              {connected ? <Wifi size={11} /> : <WifiOff size={11} />}
+              {connected ? '服务器在线' : '连接服务器中...'}
             </div>
           </div>
+        </button>
 
-          <div style={{ display: 'flex', gap: 6 }}>
-            <button
-              className="ghost-btn"
-              style={{ padding: '7px 11px', fontSize: 12 }}
-              onClick={onOpenRules}
+        {/* Center: Crest Title */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <img
+            src="/icon-192.png"
+            alt="黄骅尖子顶"
+            style={{
+              width: 34,
+              height: 34,
+              borderRadius: 8,
+              border: '1.5px solid #ffe28a',
+            }}
+          />
+          <div>
+            <div
+              style={{
+                fontSize: 18,
+                fontWeight: 900,
+                letterSpacing: 3,
+                color: '#ffe88e',
+                textShadow: '0 2px 4px rgba(0,0,0,0.65)',
+                lineHeight: 1.1,
+              }}
             >
-              <BookOpen size={14} />
-              规则
-            </button>
-            <button
-              className="ghost-btn"
-              style={{ padding: '7px 10px' }}
-              onClick={() => setShowServerPanel((v) => !v)}
-              title="服务器地址配置"
-            >
-              <Server size={14} />
-            </button>
+              黄骅尖子顶
+            </div>
+            <div style={{ fontSize: 10, color: '#b4e4ce', letterSpacing: 1 }}>
+              地道打娘娘 · 对红五通杀 · 对红四启炸
+            </div>
           </div>
         </div>
 
-        {/* Optional Server Address Config (for Capacitor iOS/Android App) */}
-        {showServerPanel && (
-          <div className="glass-card" style={{ padding: 14 }}>
-            <div
-              style={{
-                fontSize: 13,
-                fontWeight: 800,
-                color: '#ffe28a',
-                marginBottom: 6,
-              }}
-            >
-              联机服务器地址（手机原生 App 专用）
-            </div>
-            <div style={{ fontSize: 12, color: '#bdd7c8', marginBottom: 8 }}>
-              填写局域网地址（如 <code>http://192.168.1.8:3000</code>）或云端服务器域名：
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <input
-                value={serverInput}
-                onChange={(e) => setServerInput(e.target.value)}
-                placeholder="http://192.168.1.x:3000"
-                style={{
-                  flex: 1,
-                  padding: '9px 12px',
-                  borderRadius: 12,
-                  border: '1px solid rgba(255,226,138,0.35)',
-                  background: 'rgba(0,0,0,0.35)',
-                  color: '#fff',
-                  fontSize: 13,
-                }}
-              />
-              <button
-                className="gold-btn"
-                style={{ padding: '8px 16px', fontSize: 13 }}
-                onClick={handleSaveServer}
-              >
-                连接
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* Reconnect Quick Banner */}
-        {lastRoom && (
-          <div
-            className="glass-card"
-            style={{
-              padding: '10px 14px',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              borderColor: 'rgba(255,226,138,0.7)',
-            }}
-          >
-            <div style={{ fontSize: 13 }}>
-              检测到上次房间 <b style={{ color: '#ffe28a' }}>{lastRoom}</b>
-            </div>
+        {/* Right: Quick buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {lastRoom && (
             <button
-              className="gold-btn"
-              style={{ padding: '6px 14px', fontSize: 13 }}
-              disabled={loading}
+              className="ddz-btn ddz-btn-yellow"
+              style={{ padding: '4px 10px', fontSize: 11.5 }}
+              disabled={loading || !connected}
               onClick={() => void onJoinRoom(lastRoom)}
             >
-              一键重连
+              重连 {lastRoom}
             </button>
-          </div>
-        )}
-
-        {/* Player Profile Card */}
-        <div className="glass-card" style={{ padding: 14 }}>
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 10,
-              marginBottom: 10,
-            }}
+          )}
+          <button
+            className="ddz-btn ddz-btn-blue"
+            style={{ padding: '5px 12px', fontSize: 12 }}
+            onClick={() => setJoinOpen(true)}
           >
-            <div
-              className="avatar-ring"
-              style={{ width: 46, height: 46, flexShrink: 0 }}
-            >
-              {profile.avatar}
-            </div>
-            <div style={{ flex: 1 }}>
-              <div
-                style={{
-                  fontSize: 11,
-                  color: '#b7dec7',
-                  marginBottom: 4,
-                }}
-              >
-                我的牌桌昵称
-              </div>
-              <input
-                value={profile.name}
-                maxLength={12}
-                onChange={(e) => updateName(e.target.value)}
-                placeholder="输入你的昵称"
-                style={{
-                  width: '100%',
-                  padding: '8px 12px',
-                  borderRadius: 10,
-                  border: '1px solid rgba(255,226,138,0.3)',
-                  background: 'rgba(0,0,0,0.32)',
-                  color: '#fff9e6',
-                  fontSize: 14,
-                  fontWeight: 700,
-                }}
-              />
-            </div>
-          </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'repeat(10, minmax(0, 1fr))',
-              gap: 4,
-            }}
+            <DoorOpen size={14} />
+            输房号加入
+          </button>
+          <button className="ddz-btn-ghost" onClick={onOpenRules}>
+            <BookOpen size={13} />
+            规则
+          </button>
+          <button
+            className="ddz-btn-ghost"
+            onClick={() => setServerOpen(true)}
+            title="服务器配置"
           >
-            {AVATAR_CHOICES.map((av) => (
-              <button
-                key={av}
-                onClick={() => updateAvatar(av)}
-                style={{
-                  width: '100%',
-                  aspectRatio: '1 / 1',
-                  maxWidth: 36,
-                  margin: '0 auto',
-                  borderRadius: 999,
-                  fontSize: 17,
-                  padding: 0,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  border:
-                    profile.avatar === av
-                      ? '2px solid #ffe28a'
-                      : '1px solid rgba(255,255,255,0.16)',
-                  background:
-                    profile.avatar === av
-                      ? 'rgba(224,167,59,0.28)'
-                      : 'rgba(0,0,0,0.28)',
-                  cursor: 'pointer',
-                }}
-              >
-                {av}
-              </button>
-            ))}
-          </div>
+            <Server size={13} />
+          </button>
         </div>
+      </header>
 
-        {/* Mode Switch Tabs */}
+      {/* Error Toast */}
+      {errorMsg && (
         <div
           style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 8,
-            background: 'rgba(6, 20, 14, 0.72)',
-            padding: 5,
-            borderRadius: 16,
-            border: '1px solid rgba(255,226,138,0.22)',
+            margin: '4px auto 0',
+            padding: '4px 16px',
+            borderRadius: 999,
+            background: 'rgba(185, 28, 28, 0.92)',
+            border: '1px solid #fecaca',
+            fontSize: 12,
+            fontWeight: 800,
+            color: '#fff',
           }}
         >
-          <button
-            onClick={() => setActiveTab('create')}
-            style={{
-              padding: '10px 8px',
-              borderRadius: 12,
-              border: 'none',
-              fontSize: 14,
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              background:
-                activeTab === 'create'
-                  ? 'linear-gradient(180deg, #f8d97c, #c98c24)'
-                  : 'transparent',
-              color: activeTab === 'create' ? '#361904' : '#c6ddd0',
-            }}
-          >
-            <PlusCircle size={16} />
-            创建房间 / 选几人局
-          </button>
-          <button
-            onClick={() => setActiveTab('join')}
-            style={{
-              padding: '10px 8px',
-              borderRadius: 12,
-              border: 'none',
-              fontSize: 14,
-              fontWeight: 800,
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 6,
-              background:
-                activeTab === 'join'
-                  ? 'linear-gradient(180deg, #f8d97c, #c98c24)'
-                  : 'transparent',
-              color: activeTab === 'join' ? '#361904' : '#c6ddd0',
-            }}
-          >
-            <DoorOpen size={16} />
-            输入房间号加入
-          </button>
+          ⚠️ {errorMsg}
         </div>
+      )}
 
-        {errorMsg && (
-          <div
-            style={{
-              padding: '10px 14px',
-              borderRadius: 12,
-              background: 'rgba(185, 28, 28, 0.85)',
-              border: '1px solid #fca5a5',
-              fontSize: 13,
-              fontWeight: 700,
-              color: '#fff',
-            }}
-          >
-            ⚠️ {errorMsg}
-          </div>
-        )}
-
-        {activeTab === 'create' ? (
-          <div
-            className="glass-card"
-            style={{ padding: 13, display: 'grid', gap: 11 }}
-          >
-            {/* Player Count */}
-            <div>
+      {/* ==================== CENTER 4 MODE CARDS ==================== */}
+      <main
+        style={{
+          flex: 1,
+          display: 'grid',
+          gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+          gap: 12,
+          alignItems: 'stretch',
+          padding: '10px 4px',
+          maxHeight: 220,
+          margin: 'auto 0',
+          width: '100%',
+        }}
+      >
+        {MODE_CARDS.map((card) => {
+          const active = playerCount === card.count;
+          return (
+            <button
+              key={card.count}
+              onClick={() => setPlayerCount(card.count)}
+              className={`mode-card ${card.theme} ${active ? 'active' : ''}`}
+            >
+              {card.ribbon && <span className="mode-ribbon">{card.ribbon}</span>}
               <div
                 style={{
-                  fontSize: 13,
-                  fontWeight: 800,
-                  color: '#ffe28a',
-                  marginBottom: 8,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 6,
+                  fontSize: 32,
+                  lineHeight: 1,
+                  filter: 'drop-shadow(0 3px 6px rgba(0,0,0,0.45))',
                 }}
               >
-                <Users size={15} />
-                选择几人局
+                {card.icon}
               </div>
-              <div
-                className="pill-toggle-group"
-                style={{ gridTemplateColumns: '1fr 1fr' }}
-              >
-                {PLAYER_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.count}
-                    className={`pill-choice ${
-                      playerCount === opt.count ? 'active' : ''
-                    }`}
-                    onClick={() => setPlayerCount(opt.count)}
-                  >
-                    <div style={{ fontSize: 15, fontWeight: 900 }}>
-                      {opt.title}
-                    </div>
-                    <div style={{ fontSize: 11, opacity: 0.82, marginTop: 2 }}>
-                      {opt.desc}
-                    </div>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Win Mode (Host Choice!) */}
-            <div>
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 800,
-                  color: '#ffe28a',
-                  marginBottom: 8,
-                }}
-              >
-                胜负判定规则（房主自选）
-              </div>
-              <div
-                className="pill-toggle-group"
-                style={{ gridTemplateColumns: '1fr 1fr' }}
-              >
-                <button
-                  className={`pill-choice ${
-                    winMode === 'FIRST_OUT' ? 'active' : ''
-                  }`}
-                  onClick={() => setWinMode('FIRST_OUT')}
-                >
-                  <div style={{ fontSize: 14, fontWeight: 900 }}>首出即胜</div>
-                  <div style={{ fontSize: 11, opacity: 0.82, marginTop: 2 }}>
-                    本队任一人跑完立刻赢
-                  </div>
-                </button>
-                <button
-                  className={`pill-choice ${
-                    winMode === 'ALL_OUT' ? 'active' : ''
-                  }`}
-                  onClick={() => setWinMode('ALL_OUT')}
-                >
-                  <div style={{ fontSize: 14, fontWeight: 900 }}>全员出完</div>
-                  <div style={{ fontSize: 11, opacity: 0.82, marginTop: 2 }}>
-                    含接风 · 完胜双扣×2
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {/* Team Visibility (for 4-6p) */}
-            {playerCount >= 4 && (
               <div>
                 <div
                   style={{
-                    fontSize: 13,
-                    fontWeight: 800,
-                    color: '#ffe28a',
-                    marginBottom: 8,
+                    fontSize: 16,
+                    fontWeight: 900,
+                    color: '#fff',
+                    textShadow: '0 2px 4px rgba(0,0,0,0.5)',
                   }}
                 >
-                  队友亮明方式
+                  {card.title}
                 </div>
                 <div
-                  className="pill-toggle-group"
-                  style={{ gridTemplateColumns: '1fr 1fr' }}
+                  style={{
+                    fontSize: 11,
+                    color: 'rgba(255,250,235,0.9)',
+                    marginTop: 3,
+                    fontWeight: 700,
+                  }}
                 >
-                  <button
-                    className={`pill-choice ${
-                      teamVisibility === 'HIDDEN' ? 'active' : ''
-                    }`}
-                    onClick={() => setTeamVisibility('HIDDEN')}
-                  >
-                    <div style={{ fontSize: 14, fontWeight: 900 }}>
-                      暗队找朋友
-                    </div>
-                    <div style={{ fontSize: 11, opacity: 0.82, marginTop: 2 }}>
-                      打出红A/王牌时现身
-                    </div>
-                  </button>
-                  <button
-                    className={`pill-choice ${
-                      teamVisibility === 'OPEN' ? 'active' : ''
-                    }`}
-                    onClick={() => setTeamVisibility('OPEN')}
-                  >
-                    <div style={{ fontSize: 14, fontWeight: 900 }}>明牌组队</div>
-                    <div style={{ fontSize: 11, opacity: 0.82, marginTop: 2 }}>
-                      开局直接显示队友标志
-                    </div>
-                  </button>
+                  {card.subtitle}
                 </div>
               </div>
-            )}
-
-            {/* Fixed Local Highlights Note */}
-            <div
-              style={{
-                fontSize: 12,
-                color: '#c4e0d0',
-                background: 'rgba(0,0,0,0.24)',
-                borderRadius: 12,
-                padding: '9px 12px',
-                lineHeight: 1.5,
-              }}
-            >
-              🔥 已内置地道规则：<b>对红五</b>全场通杀 · <b>对红四</b>可启三张炸弹与四张轰 · <b>黑桃 4</b>首出 · 三张即炸、顺子 3 张起连
-            </div>
-
-            {/* Action Buttons */}
-            <div style={{ display: 'grid', gap: 10 }}>
-              <button
-                className="gold-btn"
-                style={{ width: '100%', padding: '13px 20px', fontSize: 16 }}
-                disabled={loading || !connected}
-                onClick={() =>
-                  void onCreateRoom(
-                    { playerCount, winMode, teamVisibility },
-                    false
-                  )
-                }
-              >
-                <Users size={18} />
-                创建好友房（支持邀请 & 缺人补AI）
-              </button>
-
-              <button
-                className="ghost-btn"
-                style={{ width: '100%', padding: '11px 16px' }}
-                disabled={loading || !connected}
-                onClick={() =>
-                  void onCreateRoom(
-                    { playerCount, winMode, teamVisibility },
-                    true
-                  )
-                }
-              >
-                <Bot size={16} />
-                单人快速开一局（自动配满 AI 牌友）
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div
-            className="glass-card"
-            style={{ padding: 18, display: 'grid', gap: 14 }}
-          >
-            <div>
               <div
                 style={{
-                  fontSize: 14,
-                  fontWeight: 800,
-                  color: '#ffe28a',
-                  marginBottom: 8,
+                  fontSize: 10.5,
+                  fontWeight: 900,
+                  padding: '2px 10px',
+                  borderRadius: 999,
+                  background: active
+                    ? '#fff2a1'
+                    : 'rgba(0, 0, 0, 0.28)',
+                  color: active ? '#4a2000' : '#fff',
                 }}
               >
-                输入 6 位数字房间号
+                {active ? '✓ 已选玩法' : '点击选择'}
               </div>
-              <input
-                inputMode="numeric"
-                maxLength={6}
-                value={joinCode}
-                onChange={(e) =>
-                  setJoinCode(e.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-                placeholder="例如：886622"
+            </button>
+          );
+        })}
+      </main>
+
+      {/* ==================== BOTTOM RULE TOGGLES + CTA BAR ==================== */}
+      <footer
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: 10,
+          flexWrap: 'wrap',
+          padding: '7px 12px',
+          borderRadius: 16,
+          background: 'linear-gradient(180deg, rgba(11, 44, 32, 0.92), rgba(5, 22, 16, 0.96))',
+          border: '1.5px solid rgba(240, 179, 58, 0.42)',
+        }}
+      >
+        {/* Left: Win Mode & Team Visibility Pills */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 11.5, color: '#ffe28a', fontWeight: 800 }}>
+              胜负：
+            </span>
+            <button
+              className="ddz-btn-ghost"
+              style={{
+                background:
+                  winMode === 'FIRST_OUT'
+                    ? 'rgba(240, 179, 58, 0.32)'
+                    : 'rgba(0,0,0,0.3)',
+                borderColor:
+                  winMode === 'FIRST_OUT'
+                    ? '#ffe28a'
+                    : 'rgba(255,255,255,0.18)',
+                color: winMode === 'FIRST_OUT' ? '#fff3b0' : '#b7d7c8',
+              }}
+              onClick={() => setWinMode('FIRST_OUT')}
+            >
+              首出即胜
+            </button>
+            <button
+              className="ddz-btn-ghost"
+              style={{
+                background:
+                  winMode === 'ALL_OUT'
+                    ? 'rgba(240, 179, 58, 0.32)'
+                    : 'rgba(0,0,0,0.3)',
+                borderColor:
+                  winMode === 'ALL_OUT'
+                    ? '#ffe28a'
+                    : 'rgba(255,255,255,0.18)',
+                color: winMode === 'ALL_OUT' ? '#fff3b0' : '#b7d7c8',
+              }}
+              onClick={() => setWinMode('ALL_OUT')}
+            >
+              全员出完(接风)
+            </button>
+          </div>
+
+          {playerCount >= 4 && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <span style={{ fontSize: 11.5, color: '#ffe28a', fontWeight: 800 }}>
+                队友：
+              </span>
+              <button
+                className="ddz-btn-ghost"
                 style={{
-                  width: '100%',
-                  padding: '14px 16px',
-                  borderRadius: 14,
-                  border: '1.5px solid rgba(255,226,138,0.45)',
-                  background: 'rgba(0,0,0,0.38)',
-                  color: '#ffe89a',
-                  fontSize: 26,
-                  fontWeight: 900,
-                  letterSpacing: 10,
-                  textAlign: 'center',
+                  background:
+                    teamVisibility === 'HIDDEN'
+                      ? 'rgba(240, 179, 58, 0.32)'
+                      : 'rgba(0,0,0,0.3)',
+                  borderColor:
+                    teamVisibility === 'HIDDEN'
+                      ? '#ffe28a'
+                      : 'rgba(255,255,255,0.18)',
+                  color: teamVisibility === 'HIDDEN' ? '#fff3b0' : '#b7d7c8',
                 }}
-              />
+                onClick={() => setTeamVisibility('HIDDEN')}
+              >
+                暗队
+              </button>
+              <button
+                className="ddz-btn-ghost"
+                style={{
+                  background:
+                    teamVisibility === 'OPEN'
+                      ? 'rgba(240, 179, 58, 0.32)'
+                      : 'rgba(0,0,0,0.3)',
+                  borderColor:
+                    teamVisibility === 'OPEN'
+                      ? '#ffe28a'
+                      : 'rgba(255,255,255,0.18)',
+                  color: teamVisibility === 'OPEN' ? '#fff3b0' : '#b7d7c8',
+                }}
+                onClick={() => setTeamVisibility('OPEN')}
+              >
+                明队
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Right: Main Action Buttons */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <button
+            className="ddz-btn ddz-btn-green"
+            disabled={loading || !connected}
+            onClick={() =>
+              void onCreateRoom({ playerCount, winMode, teamVisibility }, false)
+            }
+          >
+            <Users size={15} />
+            创建好友房 ({playerCount}人)
+          </button>
+
+          <button
+            className="ddz-btn ddz-btn-yellow"
+            disabled={loading || !connected}
+            onClick={() =>
+              void onCreateRoom({ playerCount, winMode, teamVisibility }, true)
+            }
+          >
+            <Bot size={15} />
+            快速开一局 (AI)
+          </button>
+        </div>
+      </footer>
+
+      {/* ==================== JOIN ROOM KEYPAD MODAL (DOUDIZHU STYLE!) ==================== */}
+      {joinOpen && (
+        <div className="ddz-modal-backdrop" onClick={() => setJoinOpen(false)}>
+          <div
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: 440,
+              padding: '14px 18px',
+              display: 'grid',
+              gap: 10,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+              }}
+            >
+              <span style={{ fontSize: 16, fontWeight: 900, color: '#ffe88e' }}>
+                🚪 输入 6 位好友房间号
+              </span>
+              <button
+                className="ddz-btn-ghost"
+                style={{ padding: 5 }}
+                onClick={() => setJoinOpen(false)}
+              >
+                <X size={16} />
+              </button>
+            </div>
+
+            {/* 6 Digit Boxes */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(6, 1fr)',
+                gap: 8,
+              }}
+            >
+              {[0, 1, 2, 3, 4, 5].map((idx) => (
+                <div
+                  key={idx}
+                  style={{
+                    height: 42,
+                    borderRadius: 10,
+                    background: 'rgba(0,0,0,0.42)',
+                    border:
+                      joinCode.length === idx
+                        ? '2px solid #ffe88e'
+                        : '1.5px solid rgba(255,226,138,0.32)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color: '#fff2a1',
+                  }}
+                >
+                  {joinCode[idx] ?? ''}
+                </div>
+              ))}
+            </div>
+
+            {/* On-Screen Numeric Keypad (works cleanly even when CSS rotated!) */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(6, 1fr)',
+                gap: 6,
+              }}
+            >
+              {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((d) => (
+                <button
+                  key={d}
+                  className="ddz-btn-ghost"
+                  style={{
+                    height: 36,
+                    fontSize: 17,
+                    fontWeight: 900,
+                    borderRadius: 10,
+                    background: 'rgba(255,255,255,0.1)',
+                  }}
+                  onClick={() => pressDigit(d)}
+                >
+                  {d}
+                </button>
+              ))}
+              <button
+                className="ddz-btn-ghost"
+                style={{
+                  height: 36,
+                  borderRadius: 10,
+                  background: 'rgba(239, 68, 68, 0.25)',
+                }}
+                onClick={() => setJoinCode((p) => p.slice(0, -1))}
+              >
+                <Delete size={16} />
+              </button>
+              <button
+                className="ddz-btn-ghost"
+                style={{ height: 36, borderRadius: 10, fontSize: 12 }}
+                onClick={() => setJoinCode('')}
+              >
+                清空
+              </button>
             </div>
 
             <button
-              className="gold-btn"
-              style={{ width: '100%', padding: '13px 20px', fontSize: 16 }}
+              className="ddz-btn ddz-btn-yellow"
+              style={{ width: '100%', padding: '9px 16px', fontSize: 15 }}
               disabled={loading || !connected || joinCode.length < 6}
               onClick={() => void onJoinRoom(joinCode)}
             >
-              <DoorOpen size={18} />
-              进入牌桌房间
+              进入牌桌
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
+
+      {/* ==================== PROFILE MODAL ==================== */}
+      {profileOpen && (
+        <div
+          className="ddz-modal-backdrop"
+          onClick={() => setProfileOpen(false)}
+        >
+          <div
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: 420,
+              padding: 16,
+              display: 'grid',
+              gap: 10,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ fontSize: 15, fontWeight: 900, color: '#ffe88e' }}>
+                修改昵称与头像
+              </span>
+              <button
+                className="ddz-btn-ghost"
+                style={{ padding: 5 }}
+                onClick={() => setProfileOpen(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <input
+              value={profile.name}
+              maxLength={12}
+              onChange={(e) => updateName(e.target.value)}
+              placeholder="输入牌桌昵称"
+              style={{
+                width: '100%',
+                padding: '8px 12px',
+                borderRadius: 10,
+                border: '1.5px solid rgba(255,226,138,0.4)',
+                background: 'rgba(0,0,0,0.38)',
+                color: '#fff',
+                fontSize: 14,
+                fontWeight: 700,
+              }}
+            />
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(10, 1fr)',
+                gap: 5,
+              }}
+            >
+              {AVATAR_CHOICES.map((av) => (
+                <button
+                  key={av}
+                  onClick={() => updateAvatar(av)}
+                  style={{
+                    height: 34,
+                    borderRadius: 9,
+                    fontSize: 18,
+                    border:
+                      profile.avatar === av
+                        ? '2px solid #ffe88e'
+                        : '1px solid rgba(255,255,255,0.16)',
+                    background:
+                      profile.avatar === av
+                        ? 'rgba(240,179,58,0.3)'
+                        : 'rgba(0,0,0,0.3)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {av}
+                </button>
+              ))}
+            </div>
+            <button
+              className="ddz-btn ddz-btn-yellow"
+              onClick={() => setProfileOpen(false)}
+            >
+              保存完成
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== SERVER CONFIG MODAL ==================== */}
+      {serverOpen && (
+        <div className="ddz-modal-backdrop" onClick={() => setServerOpen(false)}>
+          <div
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: 440,
+              padding: 16,
+              display: 'grid',
+              gap: 10,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+              }}
+            >
+              <span style={{ fontSize: 14, fontWeight: 900, color: '#ffe88e' }}>
+                联机服务器地址（原生 App 可切换）
+              </span>
+              <button
+                className="ddz-btn-ghost"
+                style={{ padding: 5 }}
+                onClick={() => setServerOpen(false)}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <input
+              value={serverInput}
+              onChange={(e) => setServerInput(e.target.value)}
+              placeholder="https://huanghua-jianziding.onrender.com"
+              style={{
+                width: '100%',
+                padding: '9px 12px',
+                borderRadius: 10,
+                border: '1px solid rgba(255,226,138,0.4)',
+                background: 'rgba(0,0,0,0.38)',
+                color: '#fff',
+                fontSize: 13,
+              }}
+            />
+            <button
+              className="ddz-btn ddz-btn-yellow"
+              onClick={handleSaveServer}
+            >
+              保存并重新连接
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -24,49 +24,37 @@ export const CallFriendModal: React.FC<CallFriendModalProps> = ({
   const selectedCard = eligibleCards.find((c) => c.id === selectedId) ?? null;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 70,
-        background: 'rgba(0,0,0,0.72)',
-        backdropFilter: 'blur(5px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 14,
-      }}
-    >
+    <div className="ddz-modal-backdrop">
       <div
-        className="glass-card scroll-y"
+        className="glass-panel"
         style={{
           width: '100%',
-          maxWidth: 500,
-          maxHeight: '86vh',
-          padding: 18,
-          display: 'grid',
-          gap: 14,
+          maxWidth: 640,
+          maxHeight: '90%',
+          padding: '14px 16px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
         }}
       >
         <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 20, fontWeight: 900, color: '#ffe28a' }}>
-            🎉 你同时抓到了 {markerLabel}！
+          <div style={{ fontSize: 17, fontWeight: 900, color: '#ffe88e' }}>
+            🎉 你同时抓到了 {markerLabel}！请指定队友牌或选择独打
           </div>
-          <div style={{ fontSize: 13, color: '#cae2d4', marginTop: 4 }}>
-            请指定一张普通牌作为队友（持有该牌者即为你的朋友），或者霸气选择独打 1 打{' '}
-            {playerCount - 1}（得分 ×2）
+          <div style={{ fontSize: 12, color: '#cae2d4', marginTop: 2 }}>
+            持有你指定牌的玩家将暗中成为你的队友，或直接选择 1 打 {playerCount - 1}（得分 ×2）
           </div>
         </div>
 
         <div
+          className="scroll-y"
           style={{
             display: 'flex',
             flexWrap: 'wrap',
             justifyContent: 'center',
-            gap: 8,
-            maxHeight: '42vh',
-            overflowY: 'auto',
-            padding: '6px 2px',
+            gap: 6,
+            padding: '4px 2px',
+            flex: 1,
           }}
         >
           {eligibleCards.map((card) => (
@@ -76,10 +64,10 @@ export const CallFriendModal: React.FC<CallFriendModalProps> = ({
               style={{
                 cursor: 'pointer',
                 padding: 2,
-                borderRadius: 9,
+                borderRadius: 8,
                 outline:
                   selectedId === card.id
-                    ? '2.5px solid #ffe28a'
+                    ? '2.5px solid #ffe88e'
                     : '2px solid transparent',
                 transform: selectedId === card.id ? 'scale(1.06)' : 'scale(1)',
                 transition: 'transform 0.12s ease',
@@ -90,24 +78,21 @@ export const CallFriendModal: React.FC<CallFriendModalProps> = ({
           ))}
         </div>
 
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '1fr 1fr',
-            gap: 10,
-          }}
-        >
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
           <button
-            className="gold-btn"
+            className="ddz-btn ddz-btn-yellow"
             disabled={!selectedCard}
             onClick={() => selectedCard && onSubmit(selectedCard.id)}
           >
-            <Users size={16} />
+            <Users size={15} />
             叫 {selectedCard ? formatCardLabel(selectedCard) : '队友'}
           </button>
 
-          <button className="crimson-btn" onClick={() => onSubmit(null)}>
-            <Flame size={16} />
+          <button
+            className="ddz-btn ddz-btn-crimson"
+            onClick={() => onSubmit(null)}
+          >
+            <Flame size={15} />
             霸气独打 (×2)
           </button>
         </div>

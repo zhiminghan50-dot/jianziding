@@ -25,102 +25,93 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
   const iWon = myTeam === settlement.winningTeam;
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 75,
-        background: 'rgba(0,0,0,0.74)',
-        backdropFilter: 'blur(6px)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        padding: 14,
-      }}
-    >
+    <div className="ddz-modal-backdrop">
       <div
-        className="glass-card scroll-y"
+        className="glass-panel"
         style={{
           width: '100%',
-          maxWidth: 540,
-          maxHeight: '88vh',
-          padding: 20,
-          display: 'grid',
-          gap: 14,
-          borderColor: iWon ? '#ffe28a' : 'rgba(255,255,255,0.28)',
+          maxWidth: 680,
+          maxHeight: '92%',
+          padding: '14px 18px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 10,
+          borderColor: iWon ? '#ffe88e' : 'rgba(255,255,255,0.32)',
         }}
       >
-        <div style={{ textAlign: 'center' }}>
-          <div style={{ fontSize: 38, marginBottom: 2 }}>
-            {iWon ? '🏆' : '🎴'}
-          </div>
-          <h2
-            style={{
-              margin: 0,
-              fontSize: 26,
-              fontWeight: 900,
-              color: iWon ? '#ffe484' : '#fca5a5',
-              letterSpacing: 3,
-            }}
-          >
-            {iWon ? '本局大胜！' : '惜败一局'}
-          </h2>
-          <div
-            style={{
-              marginTop: 4,
-              fontSize: 14,
-              fontWeight: 800,
-              color: '#fff6de',
-            }}
-          >
-            {settlement.winningTeamName} 获胜
-          </div>
-          <div style={{ marginTop: 2, fontSize: 12.5, color: '#bed9ca' }}>
-            {settlement.reason}
-          </div>
-        </div>
-
-        {/* Multiplier Breakdown */}
+        {/* Header */}
         <div
           style={{
             display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
             flexWrap: 'wrap',
-            gap: 6,
-            justifyContent: 'center',
+            gap: 8,
+            borderBottom: '1px solid rgba(255,228,148,0.22)',
+            paddingBottom: 8,
           }}
         >
-          {settlement.multiplierDetails.map((note, i) => (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span style={{ fontSize: 30 }}>{iWon ? '🏆' : '🎴'}</span>
+            <div>
+              <div
+                style={{
+                  fontSize: 20,
+                  fontWeight: 900,
+                  color: iWon ? '#ffe88e' : '#fca5a5',
+                  letterSpacing: 2,
+                }}
+              >
+                {iWon ? '本局大胜！' : '惜败一局'} · {settlement.winningTeamName} 胜
+              </div>
+              <div style={{ fontSize: 11.5, color: '#cbe6d8' }}>
+                {settlement.reason}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            {settlement.multiplierDetails.map((note, i) => (
+              <span
+                key={i}
+                style={{
+                  fontSize: 10.5,
+                  fontWeight: 800,
+                  padding: '2px 8px',
+                  borderRadius: 999,
+                  background: 'rgba(240,179,58,0.2)',
+                  border: '1px solid rgba(255,226,138,0.45)',
+                  color: '#ffe89e',
+                }}
+              >
+                {note}
+              </span>
+            ))}
             <span
-              key={i}
               style={{
-                fontSize: 11.5,
-                fontWeight: 800,
-                padding: '3px 10px',
+                fontSize: 11,
+                fontWeight: 900,
+                padding: '2px 9px',
                 borderRadius: 999,
-                background: 'rgba(224,167,59,0.2)',
-                border: '1px solid rgba(255,226,138,0.45)',
-                color: '#ffe599',
+                background: 'linear-gradient(90deg, #b91c1c, #dc2626)',
+                color: '#fff',
               }}
             >
-              {note}
+              ×{settlement.multiplier}倍
             </span>
-          ))}
-          <span
-            style={{
-              fontSize: 11.5,
-              fontWeight: 900,
-              padding: '3px 10px',
-              borderRadius: 999,
-              background: 'linear-gradient(90deg, #b91c1c, #dc2626)',
-              color: '#fff',
-            }}
-          >
-            总倍数 ×{settlement.multiplier}
-          </span>
+          </div>
         </div>
 
-        {/* Players Breakdown */}
-        <div style={{ display: 'grid', gap: 8 }}>
+        {/* 2-Column Compact Player Breakdown */}
+        <div
+          className="scroll-y"
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gap: 8,
+            flex: 1,
+          }}
+        >
           {settlement.players.map((p) => {
             const teamName =
               p.team === 'A' ? settlement.teamALabel : settlement.teamBLabel;
@@ -129,19 +120,19 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
               <div
                 key={p.seatIndex}
                 style={{
-                  borderRadius: 14,
-                  padding: '10px 12px',
+                  borderRadius: 12,
+                  padding: '7px 10px',
                   background:
                     p.seatIndex === mySeatIndex
-                      ? 'rgba(224,167,59,0.16)'
+                      ? 'rgba(240,179,58,0.18)'
                       : 'rgba(0,0,0,0.28)',
                   border:
                     p.seatIndex === mySeatIndex
-                      ? '1px solid rgba(255,226,138,0.55)'
+                      ? '1px solid rgba(255,226,138,0.6)'
                       : '1px solid rgba(255,255,255,0.1)',
                   display: 'flex',
                   flexDirection: 'column',
-                  gap: 6,
+                  gap: 4,
                 }}
               >
                 <div
@@ -149,38 +140,23 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    gap: 8,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span style={{ fontSize: 20 }}>{p.avatar}</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 18 }}>{p.avatar}</span>
                     <div>
-                      <div
-                        style={{
-                          fontSize: 13.5,
-                          fontWeight: 800,
-                          color: '#fff',
-                        }}
-                      >
+                      <div style={{ fontSize: 12.5, fontWeight: 900 }}>
                         {p.name}
                         {p.seatIndex === mySeatIndex ? '（我）' : ''}
                       </div>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 6,
-                          marginTop: 2,
-                        }}
-                      >
+                      <div style={{ display: 'flex', gap: 4, alignItems: 'center' }}>
                         <span
                           style={{
-                            fontSize: 10,
+                            fontSize: 9.5,
                             fontWeight: 800,
-                            padding: '1px 6px',
-                            borderRadius: 6,
-                            background:
-                              p.team === 'A' ? '#b91c1c' : '#1d4ed8',
+                            padding: '1px 5px',
+                            borderRadius: 5,
+                            background: p.team === 'A' ? '#b91c1c' : '#1d4ed8',
                             color: '#fff',
                           }}
                         >
@@ -189,7 +165,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                         {p.rank !== null && (
                           <span
                             style={{
-                              fontSize: 11,
+                              fontSize: 10.5,
                               fontWeight: 800,
                               color: '#ffe28a',
                               display: 'inline-flex',
@@ -197,7 +173,7 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                               gap: 2,
                             }}
                           >
-                            <Trophy size={11} />
+                            <Trophy size={10} />
                             {p.rank === 1 ? '头游' : `第${p.rank}游`}
                           </span>
                         )}
@@ -208,54 +184,40 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
                   <div style={{ textAlign: 'right' }}>
                     <div
                       style={{
-                        fontSize: 17,
+                        fontSize: 16,
                         fontWeight: 900,
                         color: isWin ? '#6ee7b7' : '#fca5a5',
                       }}
                     >
                       {p.scoreDelta >= 0 ? `+${p.scoreDelta}` : p.scoreDelta}
                     </div>
-                    <div style={{ fontSize: 11, color: '#b4d1c1' }}>
+                    <div style={{ fontSize: 10, color: '#b4d1c1' }}>
                       累计 {p.totalScore >= 0 ? `+${p.totalScore}` : p.totalScore}
                     </div>
                   </div>
                 </div>
 
                 {p.remainingCards.length > 0 && (
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 4,
-                      flexWrap: 'wrap',
-                    }}
-                  >
-                    <span style={{ fontSize: 11, color: '#9ab9a8', marginRight: 2 }}>
-                      余牌({p.remainingCards.length}):
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+                    <span style={{ fontSize: 10, color: '#9ab9a8' }}>
+                      余{p.remainingCards.length}:
                     </span>
                     <div style={{ display: 'flex' }}>
-                      {p.remainingCards.slice(0, 10).map((c, idx) => (
+                      {p.remainingCards.slice(0, 8).map((c, idx) => (
                         <PlayingCard
                           key={c.id}
                           card={c}
                           size="tiny"
                           playerCount={playerCount}
                           style={{
-                            marginLeft: idx === 0 ? 0 : -15,
+                            marginLeft: idx === 0 ? 0 : -13,
                             zIndex: idx + 1,
                           }}
                         />
                       ))}
-                      {p.remainingCards.length > 10 && (
-                        <span
-                          style={{
-                            marginLeft: 6,
-                            fontSize: 11,
-                            color: '#cbd5e1',
-                            alignSelf: 'center',
-                          }}
-                        >
-                          +{p.remainingCards.length - 10}
+                      {p.remainingCards.length > 8 && (
+                        <span style={{ marginLeft: 4, fontSize: 10, color: '#cbd5e1' }}>
+                          +{p.remainingCards.length - 8}
                         </span>
                       )}
                     </div>
@@ -266,35 +228,28 @@ export const SettlementModal: React.FC<SettlementModalProps> = ({
           })}
         </div>
 
-        {/* Footer Actions */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: isHost ? '1fr 2fr' : '1fr',
-            gap: 10,
-          }}
-        >
-          <button className="ghost-btn" onClick={onLeave}>
-            <LogOut size={15} />
+        {/* Footer */}
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 12 }}>
+          <button className="ddz-btn ddz-btn-orange" onClick={onLeave}>
+            <LogOut size={14} />
             退出房间
           </button>
           {isHost ? (
-            <button className="gold-btn" onClick={onNextRound}>
-              <RotateCcw size={16} />
+            <button className="ddz-btn ddz-btn-yellow" onClick={onNextRound}>
+              <RotateCcw size={15} />
               再来一局！
             </button>
           ) : (
-            <div
+            <span
               style={{
-                textAlign: 'center',
-                fontSize: 13,
+                alignSelf: 'center',
+                fontSize: 12.5,
                 color: '#ffe28a',
-                fontWeight: 700,
-                padding: '6px 0',
+                fontWeight: 800,
               }}
             >
-              ⏳ 等待房主点击开启下一局...
-            </div>
+              ⏳ 等待房主开启下一局...
+            </span>
           )}
         </div>
       </div>

@@ -4,7 +4,7 @@
   "description": "河北沧州黄骅地道扑克游戏：支持3-6人自选、好友联机开房、智能AI、对红五通杀与对红四启炸。",
   "start_url": "/",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#0b2d1f",
   "theme_color": "#0b2d1f",
   "icons": [
