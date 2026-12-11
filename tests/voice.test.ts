@@ -55,7 +55,13 @@ test('RoomManager broadcasts valid WAV voice payload to the whole room and rejec
     playerId: 'iphone_host',
     name: '苹果房主',
     avatar: '🦁',
-    config: { playerCount: 4, winMode: 'FIRST_OUT', teamVisibility: 'HIDDEN' },
+    config: {
+      playerCount: 4,
+      winMode: 'FIRST_OUT',
+      teamVisibility: 'HIDDEN',
+      allowDoubling: true,
+      totalRounds: 8,
+    },
   });
   assert.equal(createRes.ok, true);
   if (!createRes.ok) return;

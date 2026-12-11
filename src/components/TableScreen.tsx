@@ -4,6 +4,7 @@ import {
   Lightbulb,
   LogOut,
   MessageCircle,
+  Mic,
   RotateCcw,
   Send,
   Volume2,
@@ -17,6 +18,7 @@ import type {
   RoomPublicState,
   VoiceBroadcastPayload,
 } from '../../shared/types.ts';
+import { dialectVoice } from '../services/dialectVoice.ts';
 import { gameSocket } from '../services/socket.ts';
 import { soundManager } from '../services/sound.ts';
 import { voiceIntercom } from '../services/voice.ts';
@@ -32,6 +34,7 @@ interface TableScreenProps {
   state: RoomPublicState;
   onLeave: () => void;
   onOpenRules: () => void;
+  onOpenDialect: () => void;
 }
 
 const QUICK_CHATS = [
@@ -89,6 +92,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
   state,
   onLeave,
   onOpenRules,
+  onOpenDialect,
 }) => {
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [hintIndex, setHintIndex] = useState(0);
@@ -109,6 +113,7 @@ export const TableScreen: React.FC<TableScreenProps> = ({
   const lastFxIdRef = useRef<string | null>(null);
   const lastPhaseRef = useRef(state.phase);
   const lastTrickKeyRef = useRef<string>('');
+  const prevPassSigRef = useRef<string>('');
 
   const me = state.seats[state.mySeatIndex];
   const isMyTurn =
@@ -190,17 +195,41 @@ export const TableScreen: React.FC<TableScreenProps> = ({
     setHintIndex(0);
   }, [state.currentTurn, state.activeTrick?.seatIndex, state.activeTrick?.pattern.label]);
 
+  // Play card snap + Huanghua dialect callout for EVERY play (单牌 / 对四 / 顺子 / 炸弹 / 对红五 / 启炸!)
   useEffect(() => {
     const key = state.activeTrick
-      ? `${state.activeTrick.seatIndex}:${state.activeTrick.cards.map((c) => c.id).join(',')}`
+      ? `${state.roundNumber}:${state.activeTrick.seatIndex}:${state.activeTrick.cards.map((c) => c.id).join(',')}`
       : '';
     if (key && key !== lastTrickKeyRef.current) {
       lastTrickKeyRef.current = key;
       soundManager.playCardSnap();
+      if (state.activeTrick) {
+        dialectVoice.announcePattern(state.activeTrick.pattern);
+      }
     } else if (!key) {
       lastTrickKeyRef.current = '';
     }
-  }, [state.activeTrick]);
+  }, [state.activeTrick, state.roundNumber]);
+
+  // Announce pass ("要不起!" / "过咧!") whenever another player newly passes
+  useEffect(() => {
+    if (state.phase !== 'PLAYING') {
+      prevPassSigRef.current = '';
+      return;
+    }
+    const passSeats = state.seats
+      .filter((s) => s && s.lastAction?.type === 'PASS')
+      .map((s) => s!.seatIndex);
+    const sig = `${state.roundNumber}:${passSeats.join(',')}`;
+    if (passSeats.length > 0 && sig !== prevPassSigRef.current) {
+      const prevList = prevPassSigRef.current.split(':')[1]?.split(',').filter(Boolean) ?? [];
+      const hasNewPass = passSeats.some((idx) => !prevList.includes(String(idx)));
+      if (hasNewPass) {
+        dialectVoice.announcePass();
+      }
+    }
+    prevPassSigRef.current = sig;
+  }, [state.seats, state.phase, state.roundNumber]);
 
   // Trigger localized per-seat FX & sound (only shake subtly when YOU play a major bomb)
   useEffect(() => {
@@ -209,6 +238,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({
     lastFxIdRef.current = fx.id;
 
     soundManager.playFX(fx.type);
+    if (fx.type === 'BAODAN') {
+      dialectVoice.announceBaodan();
+    } else if (fx.type === 'JIEFENG') {
+      dialectVoice.announceJiefeng();
+    }
     setLiveFX(fx);
 
     const clearFxTimer = setTimeout(() => {
@@ -415,7 +449,8 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               whiteSpace: 'nowrap',
             }}
           >
-            房 {state.roomCode} · 第{state.roundNumber}局
+            房 {state.roomCode} · 第{state.roundNumber}
+            {state.config.totalRounds > 0 ? `/${state.config.totalRounds}` : ''}局
           </span>
           <span
             style={{
@@ -476,10 +511,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({
             style={{
               padding: '2px 10px',
               borderRadius: 999,
-              background:
-                state.multiplier > 1
-                  ? 'linear-gradient(90deg, #b91c1c, #ea580c)'
-                  : 'rgba(0,0,0,0.34)',
+              background: !state.config.allowDoubling
+                ? 'rgba(71, 85, 105, 0.72)'
+                : state.multiplier > 1
+                ? 'linear-gradient(90deg, #b91c1c, #ea580c)'
+                : 'rgba(0,0,0,0.34)',
               border: '1px solid rgba(255, 226, 138, 0.4)',
               fontSize: 11.5,
               fontWeight: 900,
@@ -487,29 +523,41 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               whiteSpace: 'nowrap',
             }}
           >
-            倍数 ×{state.multiplier}
+            {state.config.allowDoubling
+              ? `加倍 ×${state.multiplier}`
+              : '不加倍场'}
           </span>
         </div>
 
-        {/* Right: Chat / Sound / Rules */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+        {/* Right: Chat / Dialect / Sound / Rules */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
           <button
             className="ddz-btn-ghost"
-            style={{ padding: '4px 8px' }}
+            style={{ padding: '4px 7px' }}
             onClick={() => setChatOpen((v) => !v)}
+            title="快捷喊话"
           >
             <MessageCircle size={13} />
           </button>
           <button
             className="ddz-btn-ghost"
-            style={{ padding: '4px 8px' }}
+            style={{ padding: '4px 7px' }}
+            onClick={onOpenDialect}
+            title="黄骅口音播报设置"
+          >
+            <Mic size={13} />
+          </button>
+          <button
+            className="ddz-btn-ghost"
+            style={{ padding: '4px 7px' }}
             onClick={toggleMute}
+            title={muted ? '开启声音' : '静音'}
           >
             {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
           </button>
           <button
             className="ddz-btn-ghost"
-            style={{ padding: '4px 9px' }}
+            style={{ padding: '4px 8px' }}
             onClick={onOpenRules}
           >
             <BookOpen size={13} />
@@ -867,6 +915,20 @@ export const TableScreen: React.FC<TableScreenProps> = ({
               style={{ width: 38, height: 38, fontSize: 20, borderRadius: 10 }}
             >
               {me.avatar}
+              {me.isHost && (
+                <span
+                  title="房主"
+                  style={{
+                    position: 'absolute',
+                    top: -7,
+                    left: -5,
+                    fontSize: 12,
+                    lineHeight: 1,
+                  }}
+                >
+                  👑
+                </span>
+              )}
             </div>
             <div>
               <div style={{ fontSize: 12, fontWeight: 900, color: '#fff8de' }}>

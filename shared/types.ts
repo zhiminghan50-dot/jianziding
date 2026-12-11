@@ -30,10 +30,16 @@ export type WinMode = 'FIRST_OUT' | 'ALL_OUT';
 
 export type TeamVisibility = 'HIDDEN' | 'OPEN';
 
+export type TotalRoundsOption = 4 | 8 | 12 | 16 | 0;
+
 export interface RoomConfig {
   playerCount: PlayerCount;
   winMode: WinMode;
   teamVisibility: TeamVisibility;
+  /** Whether bombs / 红五 / 启炸 / 独打 / 双扣 multiply the score */
+  allowDoubling: boolean;
+  /** 4, 8, 12, 16 rounds per match; 0 = unlimited */
+  totalRounds: TotalRoundsOption;
 }
 
 export type PatternType =
@@ -116,6 +122,13 @@ export interface CallFriendState {
   eligibleCards: Card[];
 }
 
+export interface PlayerMatchStats {
+  wins: number;
+  bombs: number;
+  qizhas: number;
+  firstOuts: number;
+}
+
 export interface SettlementPlayerSummary {
   seatIndex: number;
   name: string;
@@ -125,6 +138,7 @@ export interface SettlementPlayerSummary {
   remainingCards: Card[];
   scoreDelta: number;
   totalScore: number;
+  stats: PlayerMatchStats;
 }
 
 export interface SettlementSummary {
@@ -138,6 +152,9 @@ export interface SettlementSummary {
   isSolo: boolean;
   teamALabel: string;
   teamBLabel: string;
+  roundNumber: number;
+  totalRounds: TotalRoundsOption;
+  isMatchOver: boolean;
 }
 
 export interface ChatMessage {
@@ -231,6 +248,7 @@ export interface RoomInternalSeat {
   connected: boolean;
   ready: boolean;
   score: number;
+  stats: PlayerMatchStats;
   hand: Card[];
   team: TeamId | null;
   teamRevealed: boolean;

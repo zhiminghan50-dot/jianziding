@@ -24,6 +24,7 @@ function makeSeats(n: PlayerCount): RoomInternalSeat[] {
     connected: true,
     ready: true,
     score: 0,
+    stats: { wins: 0, bombs: 0, qizhas: 0, firstOuts: 0 },
     hand: [],
     team: null,
     teamRevealed: false,
@@ -127,6 +128,8 @@ test('对红四启炸 steals BOMB_3/BOMB_4, stays on table as 对4, and advances
     playerCount: 4,
     winMode: 'FIRST_OUT',
     teamVisibility: 'OPEN',
+    allowDoubling: true,
+    totalRounds: 8,
   };
   const state = createInitialEngineState('123456', config);
   state.seats = makeSeats(4);
@@ -189,6 +192,8 @@ test('3-player 扣三张 bidding, dealing, and FIRST_OUT vs ALL_OUT win modes', 
     playerCount: 3,
     winMode: 'FIRST_OUT',
     teamVisibility: 'HIDDEN',
+    allowDoubling: true,
+    totalRounds: 4,
   };
   const state = createInitialEngineState('333333', config);
   state.seats = makeSeats(3);
@@ -214,6 +219,8 @@ test('ALL_OUT win mode with 接风 (Catch Wind) passes lead to teammate when fin
     playerCount: 4,
     winMode: 'ALL_OUT',
     teamVisibility: 'OPEN',
+    allowDoubling: true,
+    totalRounds: 8,
   };
   const state = createInitialEngineState('444444', config);
   state.seats = makeSeats(4);
@@ -261,6 +268,8 @@ test('5-player & 6-player dealing and dual-joker CALL_FRIEND flow', () => {
       playerCount: n,
       winMode: 'FIRST_OUT',
       teamVisibility: 'HIDDEN',
+      allowDoubling: true,
+      totalRounds: 8,
     };
     const state = createInitialEngineState(`00000${n}`, config);
     state.seats = makeSeats(n);
@@ -278,6 +287,37 @@ test('5-player & 6-player dealing and dual-joker CALL_FRIEND flow', () => {
       assert.equal(state.phase, 'PLAYING');
     }
   }
+});
+
+test('allowDoubling=false locks multiplier at x1 and totalRounds marks isMatchOver on final round', () => {
+  const config: RoomConfig = {
+    playerCount: 4,
+    winMode: 'FIRST_OUT',
+    teamVisibility: 'OPEN',
+    allowDoubling: false,
+    totalRounds: 4,
+  };
+  const state = createInitialEngineState('999999', config);
+  state.seats = makeSeats(4);
+  state.roundNumber = 4; // Simulating final 4th round of a 4-round match
+  state.phase = 'PLAYING';
+  state.currentTurn = 0;
+
+  state.seats[0]!.team = 'A';
+  state.seats[0]!.hand = [makeCard('H', '5'), makeCard('D', '5')];
+  state.seats[1]!.team = 'B';
+  state.seats[1]!.hand = [makeCard('S', '6')];
+  state.seats[2]!.team = 'A';
+  state.seats[2]!.hand = [makeCard('S', '7')];
+  state.seats[3]!.team = 'B';
+  state.seats[3]!.hand = [makeCard('S', '8')];
+
+  playCards(state, 0, ['H5', 'D5']);
+  assert.equal(state.phase, 'FINISHED');
+  assert.equal(state.multiplier, 1); // Doubling disabled -> stays x1 even on 对红五!
+  assert.equal(state.settlement?.isMatchOver, true);
+  assert.equal(state.settlement?.roundNumber, 4);
+  assert.equal(state.settlement?.totalRounds, 4);
 });
 
 test('findBeatingMoves never returns 对红五 as a normal pair of 5s', () => {

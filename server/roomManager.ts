@@ -14,6 +14,7 @@ import type {
   PlayerCount,
   RoomConfig,
   RoomInternalSeat,
+  TotalRoundsOption,
 } from '../shared/types.ts';
 import { decideAIBid, decideAICallFriend, decideAIMove } from './ai.ts';
 
@@ -97,6 +98,7 @@ export class RoomManager {
       connected: true,
       ready: isAI || isHost,
       score: 0,
+      stats: { wins: 0, bombs: 0, qizhas: 0, firstOuts: 0 },
       hand: [],
       team: null,
       teamRevealed: false,
@@ -117,6 +119,13 @@ export class RoomManager {
   ): { ok: true; roomCode: string } | { ok: false; error: string } {
     this.leaveCurrentRoom(socket);
 
+    const allowedRounds: TotalRoundsOption[] = [0, 4, 8, 12, 16];
+    const totalRounds = allowedRounds.includes(
+      payload.config.totalRounds as TotalRoundsOption
+    )
+      ? (payload.config.totalRounds as TotalRoundsOption)
+      : 8;
+
     const config: RoomConfig = {
       playerCount: ([3, 4, 5, 6].includes(payload.config.playerCount)
         ? payload.config.playerCount
@@ -125,6 +134,8 @@ export class RoomManager {
         payload.config.winMode === 'ALL_OUT' ? 'ALL_OUT' : 'FIRST_OUT',
       teamVisibility:
         payload.config.teamVisibility === 'OPEN' ? 'OPEN' : 'HIDDEN',
+      allowDoubling: payload.config.allowDoubling !== false,
+      totalRounds,
     };
 
     const roomCode = this.generateRoomCode();
@@ -302,6 +313,15 @@ export class RoomManager {
       nextConfig.teamVisibility === 'OPEN'
     ) {
       room.engine.config.teamVisibility = nextConfig.teamVisibility;
+    }
+    if (typeof nextConfig.allowDoubling === 'boolean') {
+      room.engine.config.allowDoubling = nextConfig.allowDoubling;
+    }
+    if (
+      nextConfig.totalRounds !== undefined &&
+      [0, 4, 8, 12, 16].includes(nextConfig.totalRounds)
+    ) {
+      room.engine.config.totalRounds = nextConfig.totalRounds;
     }
 
     room.lastActivity = Date.now();

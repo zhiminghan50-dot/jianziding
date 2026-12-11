@@ -147,37 +147,30 @@ class SoundManager {
       case 'BOMB_3':
         void this.vibrate(ImpactStyle.Medium);
         this.synthExplosion(0.32, 130);
-        this.speak('炸弹');
         break;
       case 'BOMB_4':
         void this.vibrate(ImpactStyle.Heavy);
         this.synthExplosion(0.5, 95);
-        this.speak('四张轰');
         break;
       case 'JOKER_PAIR':
         void this.vibrate(ImpactStyle.Heavy);
         this.synthExplosion(0.55, 85);
         this.synthChord([523.25, 659.25, 783.99, 1046.5], 0.08, 0.35);
-        this.speak('双王炸');
         break;
       case 'RED_FIVE_PAIR':
         void this.vibrate(ImpactStyle.Heavy);
         this.synthExplosion(0.6, 75);
         this.synthChord([392, 493.88, 587.33, 783.99, 987.77], 0.06, 0.65);
-        this.speak('对红五通杀');
         break;
       case 'QIZHA':
         void this.vibrate(ImpactStyle.Heavy);
         this.synthQizhaSwoosh();
-        this.speak('对红四启炸收牌');
         break;
       case 'BAODAN':
         this.synthChord([880, 1174.66], 0.06, 0.2);
-        this.speak('报单啦');
         break;
       case 'JIEFENG':
         this.synthChord([523.25, 659.25, 783.99], 0.05, 0.25);
-        this.speak('接风');
         break;
       case 'TEAM_REVEAL':
         this.synthChord([440, 554.37, 659.25], 0.05, 0.28);

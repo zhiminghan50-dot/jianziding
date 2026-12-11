@@ -110,6 +110,19 @@ export function startNewRound(
     }
   }
 
+  // If the previous match finished all configured rounds, reset round counter & scores for a fresh match!
+  if (
+    state.config.totalRounds > 0 &&
+    state.roundNumber >= state.config.totalRounds
+  ) {
+    state.roundNumber = 0;
+    for (let i = 0; i < n; i++) {
+      const s = state.seats[i]!;
+      s.score = 0;
+      s.stats = { wins: 0, bombs: 0, qizhas: 0, firstOuts: 0 };
+    }
+  }
+
   state.roundNumber += 1;
   state.activeTrick = null;
   state.passedSinceTrick = new Set<number>();
@@ -117,7 +130,9 @@ export function startNewRound(
   state.callFriendState = null;
   state.revealedBottomCards = [];
   state.multiplier = 1;
-  state.multiplierNotes = ['基础分 10'];
+  state.multiplierNotes = state.config.allowDoubling
+    ? ['基础分 10']
+    : ['不加倍平打 (固定×1)'];
   state.finishList = [];
   state.firstLeadSeat = null;
   state.lastFX = null;
@@ -327,7 +342,9 @@ export function submitCallFriend(
       seatIndex,
       playerName: caller.name,
       text: `${caller.name} 选择独打！`,
-      subtext: `${state.callFriendState.markerLabel} 1打${state.config.playerCount - 1} · 倍数 ×2`,
+      subtext: state.config.allowDoubling
+        ? `${state.callFriendState.markerLabel} 1打${state.config.playerCount - 1} · 倍数 ×2`
+        : `${state.callFriendState.markerLabel} 1打${state.config.playerCount - 1} · 不加倍场`,
     };
   } else {
     const validCard = state.callFriendState.eligibleCards.find(
@@ -422,6 +439,7 @@ export function playCards(
       ...stolenCards,
     ]);
 
+    seat.stats.qizhas += 1;
     addMultiplier(state, 2, '对红四启炸 ×2');
 
     // 对红四 stays on table as a PAIR of 4s; turn passes to NEXT player (下家) who must beat 对4 (e.g. 对5 or higher) or pass!
@@ -524,6 +542,7 @@ export function playCards(
   // Trigger bomb FX & multipliers
   let majorFX: FXEvent | null = null;
   if (pattern.type === 'RED_FIVE_PAIR') {
+    seat.stats.bombs += 1;
     addMultiplier(state, 2, '对红五通杀 ×2');
     majorFX = {
       id: nextFxId(),
@@ -535,6 +554,7 @@ export function playCards(
       cards: pattern.cards,
     };
   } else if (pattern.type === 'JOKER_PAIR') {
+    seat.stats.bombs += 1;
     addMultiplier(state, 2, '双王 ×2');
     majorFX = {
       id: nextFxId(),
@@ -546,6 +566,7 @@ export function playCards(
       cards: pattern.cards,
     };
   } else if (pattern.type === 'BOMB_4') {
+    seat.stats.bombs += 1;
     addMultiplier(state, 2, '四张轰 ×2');
     majorFX = {
       id: nextFxId(),
@@ -557,6 +578,7 @@ export function playCards(
       cards: pattern.cards,
     };
   } else if (pattern.type === 'BOMB_3') {
+    seat.stats.bombs += 1;
     majorFX = {
       id: nextFxId(),
       type: 'BOMB_3',
@@ -747,6 +769,9 @@ function checkWinner(
 }
 
 function addMultiplier(state: EngineState, factor: number, note: string): void {
+  if (!state.config.allowDoubling) {
+    return;
+  }
   state.multiplier = Math.min(32, state.multiplier * factor);
   state.multiplierNotes.push(note);
 }
@@ -805,6 +830,8 @@ function finishRound(state: EngineState, winningTeam: TeamId): void {
       const isWin = s.team === winningTeam;
       const delta = isWin ? winnerGain : -unitScore;
       s.score += delta;
+      if (isWin) s.stats.wins += 1;
+      if (s.finishOrder === 1) s.stats.firstOuts += 1;
       return {
         seatIndex: s.seatIndex,
         name: s.name,
@@ -814,9 +841,14 @@ function finishRound(state: EngineState, winningTeam: TeamId): void {
         remainingCards: [...s.hand],
         scoreDelta: delta,
         totalScore: s.score,
+        stats: { ...s.stats },
       };
     }
   );
+
+  const isMatchOver =
+    state.config.totalRounds > 0 &&
+    state.roundNumber >= state.config.totalRounds;
 
   state.settlement = {
     winningTeam,
@@ -829,6 +861,9 @@ function finishRound(state: EngineState, winningTeam: TeamId): void {
     isSolo: state.isSolo,
     teamALabel: labels.teamA,
     teamBLabel: labels.teamB,
+    roundNumber: state.roundNumber,
+    totalRounds: state.config.totalRounds,
+    isMatchOver,
   };
 }
 

@@ -73,6 +73,20 @@ export const SeatPanel: React.FC<SeatPanelProps> = ({
           }
         >
           <span>{seat.avatar}</span>
+          {seat.isHost && (
+            <span
+              title="房主"
+              style={{
+                position: 'absolute',
+                top: -7,
+                left: -5,
+                fontSize: 12,
+                lineHeight: 1,
+              }}
+            >
+              👑
+            </span>
+          )}
           {seat.isAI && (
             <span
               style={{

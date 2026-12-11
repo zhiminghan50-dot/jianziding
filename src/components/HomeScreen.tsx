@@ -5,6 +5,7 @@ import {
   Delete,
   DoorOpen,
   Edit3,
+  Mic,
   Server,
   Users,
   Wifi,
@@ -15,6 +16,7 @@ import type {
   PlayerCount,
   RoomConfig,
   TeamVisibility,
+  TotalRoundsOption,
   WinMode,
 } from '../../shared/types.ts';
 import {
@@ -35,6 +37,7 @@ interface HomeScreenProps {
   onCreateRoom: (config: RoomConfig, quickSolo: boolean) => Promise<void>;
   onJoinRoom: (roomCode: string) => Promise<void>;
   onOpenRules: () => void;
+  onOpenDialect: () => void;
   onReconnectServer: (url: string) => void;
   errorMsg: string | null;
   loading: boolean;
@@ -79,6 +82,14 @@ const MODE_CARDS: {
   },
 ];
 
+const ROUND_OPTIONS: { value: TotalRoundsOption; label: string }[] = [
+  { value: 4, label: '4局' },
+  { value: 8, label: '8局' },
+  { value: 12, label: '12局' },
+  { value: 16, label: '16局' },
+  { value: 0, label: '不限' },
+];
+
 export const HomeScreen: React.FC<HomeScreenProps> = ({
   profile,
   onChangeProfile,
@@ -87,6 +98,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onCreateRoom,
   onJoinRoom,
   onOpenRules,
+  onOpenDialect,
   onReconnectServer,
   errorMsg,
   loading,
@@ -94,6 +106,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [playerCount, setPlayerCount] = useState<PlayerCount>(4);
   const [winMode, setWinMode] = useState<WinMode>('FIRST_OUT');
   const [teamVisibility, setTeamVisibility] = useState<TeamVisibility>('HIDDEN');
+  const [allowDoubling, setAllowDoubling] = useState<boolean>(true);
+  const [totalRounds, setTotalRounds] = useState<TotalRoundsOption>(8);
   const [joinOpen, setJoinOpen] = useState(Boolean(initialRoomCode));
   const [joinCode, setJoinCode] = useState(initialRoomCode);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -225,7 +239,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               黄骅尖子顶
             </div>
             <div style={{ fontSize: 10, color: '#b4e4ce', letterSpacing: 1 }}>
-              地道打娘娘 · 对红五通杀 · v2.2 纯横屏语音版
+              地道打娘娘 · 黄骅口音播报 · v2.3 纯横屏版
             </div>
           </div>
         </div>
@@ -249,6 +263,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           >
             <DoorOpen size={14} />
             输房号加入
+          </button>
+          <button className="ddz-btn-ghost" onClick={onOpenDialect}>
+            <Mic size={13} />
+            黄骅口音
           </button>
           <button className="ddz-btn-ghost" onClick={onOpenRules}>
             <BookOpen size={13} />
@@ -369,113 +387,209 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           border: '1.5px solid rgba(240, 179, 58, 0.42)',
         }}
       >
-        {/* Left: Win Mode & Team Visibility Pills */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            <span style={{ fontSize: 11.5, color: '#ffe28a', fontWeight: 800 }}>
-              胜负：
-            </span>
-            <button
-              className="ddz-btn-ghost"
-              style={{
-                background:
-                  winMode === 'FIRST_OUT'
-                    ? 'rgba(240, 179, 58, 0.32)'
-                    : 'rgba(0,0,0,0.3)',
-                borderColor:
-                  winMode === 'FIRST_OUT'
-                    ? '#ffe28a'
-                    : 'rgba(255,255,255,0.18)',
-                color: winMode === 'FIRST_OUT' ? '#fff3b0' : '#b7d7c8',
-              }}
-              onClick={() => setWinMode('FIRST_OUT')}
-            >
-              首出即胜
-            </button>
-            <button
-              className="ddz-btn-ghost"
-              style={{
-                background:
-                  winMode === 'ALL_OUT'
-                    ? 'rgba(240, 179, 58, 0.32)'
-                    : 'rgba(0,0,0,0.3)',
-                borderColor:
-                  winMode === 'ALL_OUT'
-                    ? '#ffe28a'
-                    : 'rgba(255,255,255,0.18)',
-                color: winMode === 'ALL_OUT' ? '#fff3b0' : '#b7d7c8',
-              }}
-              onClick={() => setWinMode('ALL_OUT')}
-            >
-              全员出完(接风)
-            </button>
-          </div>
-
-          {playerCount >= 4 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-              <span style={{ fontSize: 11.5, color: '#ffe28a', fontWeight: 800 }}>
-                队友：
+        {/* Left: Host Room Rule Toggles (Win Mode, Doubling, Total Rounds, Team Visibility) */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+              <span style={{ fontSize: 11, color: '#ffe28a', fontWeight: 800 }}>
+                胜负：
               </span>
               <button
                 className="ddz-btn-ghost"
                 style={{
+                  padding: '3px 8px',
+                  fontSize: 11,
                   background:
-                    teamVisibility === 'HIDDEN'
+                    winMode === 'FIRST_OUT'
                       ? 'rgba(240, 179, 58, 0.32)'
                       : 'rgba(0,0,0,0.3)',
                   borderColor:
-                    teamVisibility === 'HIDDEN'
+                    winMode === 'FIRST_OUT'
                       ? '#ffe28a'
                       : 'rgba(255,255,255,0.18)',
-                  color: teamVisibility === 'HIDDEN' ? '#fff3b0' : '#b7d7c8',
+                  color: winMode === 'FIRST_OUT' ? '#fff3b0' : '#b7d7c8',
                 }}
-                onClick={() => setTeamVisibility('HIDDEN')}
+                onClick={() => setWinMode('FIRST_OUT')}
               >
-                暗队
+                首出即胜
               </button>
               <button
                 className="ddz-btn-ghost"
                 style={{
+                  padding: '3px 8px',
+                  fontSize: 11,
                   background:
-                    teamVisibility === 'OPEN'
+                    winMode === 'ALL_OUT'
                       ? 'rgba(240, 179, 58, 0.32)'
                       : 'rgba(0,0,0,0.3)',
                   borderColor:
-                    teamVisibility === 'OPEN'
+                    winMode === 'ALL_OUT'
                       ? '#ffe28a'
                       : 'rgba(255,255,255,0.18)',
-                  color: teamVisibility === 'OPEN' ? '#fff3b0' : '#b7d7c8',
+                  color: winMode === 'ALL_OUT' ? '#fff3b0' : '#b7d7c8',
                 }}
-                onClick={() => setTeamVisibility('OPEN')}
+                onClick={() => setWinMode('ALL_OUT')}
               >
-                明队
+                全员出完
               </button>
             </div>
-          )}
+
+            <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+              <span style={{ fontSize: 11, color: '#ffe28a', fontWeight: 800 }}>
+                加倍：
+              </span>
+              <button
+                className="ddz-btn-ghost"
+                style={{
+                  padding: '3px 8px',
+                  fontSize: 11,
+                  background: allowDoubling
+                    ? 'rgba(240, 179, 58, 0.32)'
+                    : 'rgba(0,0,0,0.3)',
+                  borderColor: allowDoubling
+                    ? '#ffe28a'
+                    : 'rgba(255,255,255,0.18)',
+                  color: allowDoubling ? '#fff3b0' : '#b7d7c8',
+                }}
+                onClick={() => setAllowDoubling(true)}
+              >
+                允许加倍
+              </button>
+              <button
+                className="ddz-btn-ghost"
+                style={{
+                  padding: '3px 8px',
+                  fontSize: 11,
+                  background: !allowDoubling
+                    ? 'rgba(240, 179, 58, 0.32)'
+                    : 'rgba(0,0,0,0.3)',
+                  borderColor: !allowDoubling
+                    ? '#ffe28a'
+                    : 'rgba(255,255,255,0.18)',
+                  color: !allowDoubling ? '#fff3b0' : '#b7d7c8',
+                }}
+                onClick={() => setAllowDoubling(false)}
+              >
+                不加倍
+              </button>
+            </div>
+
+            {playerCount >= 4 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+                <span style={{ fontSize: 11, color: '#ffe28a', fontWeight: 800 }}>
+                  队友：
+                </span>
+                <button
+                  className="ddz-btn-ghost"
+                  style={{
+                    padding: '3px 7px',
+                    fontSize: 11,
+                    background:
+                      teamVisibility === 'HIDDEN'
+                        ? 'rgba(240, 179, 58, 0.32)'
+                        : 'rgba(0,0,0,0.3)',
+                    borderColor:
+                      teamVisibility === 'HIDDEN'
+                        ? '#ffe28a'
+                        : 'rgba(255,255,255,0.18)',
+                    color: teamVisibility === 'HIDDEN' ? '#fff3b0' : '#b7d7c8',
+                  }}
+                  onClick={() => setTeamVisibility('HIDDEN')}
+                >
+                  暗队
+                </button>
+                <button
+                  className="ddz-btn-ghost"
+                  style={{
+                    padding: '3px 7px',
+                    fontSize: 11,
+                    background:
+                      teamVisibility === 'OPEN'
+                        ? 'rgba(240, 179, 58, 0.32)'
+                        : 'rgba(0,0,0,0.3)',
+                    borderColor:
+                      teamVisibility === 'OPEN'
+                        ? '#ffe28a'
+                        : 'rgba(255,255,255,0.18)',
+                    color: teamVisibility === 'OPEN' ? '#fff3b0' : '#b7d7c8',
+                  }}
+                  onClick={() => setTeamVisibility('OPEN')}
+                >
+                  明队
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 11, color: '#ffe28a', fontWeight: 800 }}>
+              局数：
+            </span>
+            {ROUND_OPTIONS.map((opt) => (
+              <button
+                key={opt.value}
+                className="ddz-btn-ghost"
+                style={{
+                  padding: '2.5px 9px',
+                  fontSize: 11,
+                  background:
+                    totalRounds === opt.value
+                      ? 'rgba(240, 179, 58, 0.34)'
+                      : 'rgba(0,0,0,0.3)',
+                  borderColor:
+                    totalRounds === opt.value
+                      ? '#ffe28a'
+                      : 'rgba(255,255,255,0.18)',
+                  color: totalRounds === opt.value ? '#fff3b0' : '#b7d7c8',
+                }}
+                onClick={() => setTotalRounds(opt.value)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Right: Main Action Buttons */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <button
             className="ddz-btn ddz-btn-green"
             disabled={loading || !connected}
             onClick={() =>
-              void onCreateRoom({ playerCount, winMode, teamVisibility }, false)
+              void onCreateRoom(
+                {
+                  playerCount,
+                  winMode,
+                  teamVisibility,
+                  allowDoubling,
+                  totalRounds,
+                },
+                false
+              )
             }
           >
             <Users size={15} />
-            创建好友房 ({playerCount}人)
+            建好友房({playerCount}人)
           </button>
 
           <button
             className="ddz-btn ddz-btn-yellow"
             disabled={loading || !connected}
             onClick={() =>
-              void onCreateRoom({ playerCount, winMode, teamVisibility }, true)
+              void onCreateRoom(
+                {
+                  playerCount,
+                  winMode,
+                  teamVisibility,
+                  allowDoubling,
+                  totalRounds,
+                },
+                true
+              )
             }
           >
             <Bot size={15} />
-            快速开一局 (AI)
+            单人开局(AI)
           </button>
         </div>
       </footer>

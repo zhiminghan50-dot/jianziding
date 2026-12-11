@@ -5,6 +5,7 @@ import {
   Copy,
   Crown,
   LogOut,
+  Mic,
   Play,
   QrCode,
   UserMinus,
@@ -15,6 +16,7 @@ import type {
   PlayerCount,
   RoomConfig,
   RoomPublicState,
+  TotalRoundsOption,
   VoiceBroadcastPayload,
 } from '../../shared/types.ts';
 import { gameSocket } from '../services/socket.ts';
@@ -25,12 +27,16 @@ interface LobbyScreenProps {
   state: RoomPublicState;
   onLeave: () => void;
   onOpenRules: () => void;
+  onOpenDialect: () => void;
 }
+
+const ROUND_CYCLE: TotalRoundsOption[] = [4, 8, 12, 16, 0];
 
 export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   state,
   onLeave,
   onOpenRules,
+  onOpenDialect,
 }) => {
   const me = state.seats[state.mySeatIndex];
   const isHost = Boolean(me?.isHost);
@@ -191,8 +197,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           </button>
         </div>
 
-        {/* Live Editable Rules */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+        {/* Live Editable Host Rules */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap', justifyContent: 'flex-end' }}>
           {([3, 4, 5, 6] as PlayerCount[]).map((n) => (
             <button
               key={n}
@@ -200,7 +206,8 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               onClick={() => void handleUpdateConfig({ playerCount: n })}
               className="ddz-btn-ghost"
               style={{
-                padding: '4px 8px',
+                padding: '3px 7px',
+                fontSize: 11,
                 background:
                   state.config.playerCount === n
                     ? 'rgba(240, 179, 58, 0.36)'
@@ -218,6 +225,40 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
           <button
             disabled={!isHost}
             className="ddz-btn-ghost"
+            style={{ padding: '3px 8px', fontSize: 11, borderColor: '#ffe88e', color: '#fff3b0' }}
+            title={isHost ? '房主点击切换总局数' : '房主设定的总局数'}
+            onClick={() => {
+              const curIdx = ROUND_CYCLE.indexOf(state.config.totalRounds);
+              const next = ROUND_CYCLE[(curIdx + 1) % ROUND_CYCLE.length];
+              void handleUpdateConfig({ totalRounds: next });
+            }}
+          >
+            {state.config.totalRounds === 0
+              ? '不限局'
+              : `共${state.config.totalRounds}局`}
+          </button>
+          <button
+            disabled={!isHost}
+            className="ddz-btn-ghost"
+            style={{
+              padding: '3px 8px',
+              fontSize: 11,
+              borderColor: state.config.allowDoubling ? '#fb923c' : '#94a3b8',
+              color: state.config.allowDoubling ? '#fed7aa' : '#cbd5e1',
+            }}
+            title={isHost ? '房主点击切换加倍/不加倍' : '房主设定的加倍规则'}
+            onClick={() =>
+              void handleUpdateConfig({
+                allowDoubling: !state.config.allowDoubling,
+              })
+            }
+          >
+            {state.config.allowDoubling ? '允许加倍' : '不加倍'}
+          </button>
+          <button
+            disabled={!isHost}
+            className="ddz-btn-ghost"
+            style={{ padding: '3px 8px', fontSize: 11 }}
             onClick={() =>
               void handleUpdateConfig({
                 winMode:
@@ -233,6 +274,7 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             <button
               disabled={!isHost}
               className="ddz-btn-ghost"
+              style={{ padding: '3px 7px', fontSize: 11 }}
               onClick={() =>
                 void handleUpdateConfig({
                   teamVisibility:
@@ -245,7 +287,19 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
               {state.config.teamVisibility === 'HIDDEN' ? '暗队' : '明队'}
             </button>
           )}
-          <button className="ddz-btn-ghost" onClick={onOpenRules}>
+          <button
+            className="ddz-btn-ghost"
+            style={{ padding: '3px 7px', fontSize: 11 }}
+            onClick={onOpenDialect}
+            title="黄骅口音设置"
+          >
+            <Mic size={11} />
+          </button>
+          <button
+            className="ddz-btn-ghost"
+            style={{ padding: '3px 8px', fontSize: 11 }}
+            onClick={onOpenRules}
+          >
             规则
           </button>
         </div>

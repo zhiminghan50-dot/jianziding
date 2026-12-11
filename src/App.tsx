@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import type { RoomConfig, RoomPublicState } from '../shared/types.ts';
+import { DialectStudioModal } from './components/DialectStudioModal.tsx';
 import { HomeScreen } from './components/HomeScreen.tsx';
 import { LobbyScreen } from './components/LobbyScreen.tsx';
 import { RulesModal } from './components/RulesModal.tsx';
@@ -27,6 +28,7 @@ export const App: React.FC = () => {
   const [connected, setConnected] = useState(false);
   const [roomState, setRoomState] = useState<RoomPublicState | null>(null);
   const [rulesOpen, setRulesOpen] = useState(false);
+  const [dialectOpen, setDialectOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [initialRoomCode] = useState<string>(() => readRoomParamFromUrl());
@@ -175,6 +177,7 @@ export const App: React.FC = () => {
           onCreateRoom={handleCreateRoom}
           onJoinRoom={handleJoinRoom}
           onOpenRules={() => setRulesOpen(true)}
+          onOpenDialect={() => setDialectOpen(true)}
           onReconnectServer={handleReconnectServer}
           errorMsg={errorMsg}
           loading={loading}
@@ -184,16 +187,22 @@ export const App: React.FC = () => {
           state={roomState}
           onLeave={handleLeave}
           onOpenRules={() => setRulesOpen(true)}
+          onOpenDialect={() => setDialectOpen(true)}
         />
       ) : (
         <TableScreen
           state={roomState}
           onLeave={handleLeave}
           onOpenRules={() => setRulesOpen(true)}
+          onOpenDialect={() => setDialectOpen(true)}
         />
       )}
 
       <RulesModal open={rulesOpen} onClose={() => setRulesOpen(false)} />
+      <DialectStudioModal
+        open={dialectOpen}
+        onClose={() => setDialectOpen(false)}
+      />
     </div>
   );
 };
