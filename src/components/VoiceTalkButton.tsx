@@ -63,9 +63,13 @@ export const VoiceTalkButton: React.FC<VoiceTalkButtonProps> = ({
       onError?.('按住时间太短，请按住说话再松开');
       return;
     }
+    if (result.silent) {
+      onError?.('未检测到麦克风声音，请检查手机麦克风权限或别捂住麦');
+      return;
+    }
 
     try {
-      const res = await gameSocket.sendVoice(result.audio, result.durationMs);
+      const res = await gameSocket.sendVoice(result.audioBase64, result.durationMs);
       if (!res.ok) {
         onError?.(res.error || '语音发送失败');
       } else {

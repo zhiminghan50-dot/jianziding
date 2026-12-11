@@ -11,6 +11,7 @@ import {
   saveLastRoom,
   type PlayerProfile,
 } from './services/socket.ts';
+import { voiceIntercom } from './services/voice.ts';
 
 function readRoomParamFromUrl(): string {
   try {
@@ -63,6 +64,10 @@ export const App: React.FC = () => {
       // fallback CSS rotation handles portrait phones automatically
     }
 
+    const unlockOnce = () => voiceIntercom.unlockPlayback();
+    window.addEventListener('pointerdown', unlockOnce, { passive: true });
+    window.addEventListener('touchstart', unlockOnce, { passive: true });
+
     gameSocket.connect();
     setConnected(gameSocket.isConnected());
 
@@ -74,6 +79,8 @@ export const App: React.FC = () => {
     });
 
     return () => {
+      window.removeEventListener('pointerdown', unlockOnce);
+      window.removeEventListener('touchstart', unlockOnce);
       offConn();
       offState();
     };

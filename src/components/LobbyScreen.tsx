@@ -15,6 +15,7 @@ import type {
   PlayerCount,
   RoomConfig,
   RoomPublicState,
+  VoiceBroadcastPayload,
 } from '../../shared/types.ts';
 import { gameSocket } from '../services/socket.ts';
 import { voiceIntercom } from '../services/voice.ts';
@@ -37,6 +38,11 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [showQR, setShowQR] = useState(false);
   const [speakingSeat, setSpeakingSeat] = useState<number | null>(null);
+  const [latestVoice, setLatestVoice] = useState<{
+    payload: VoiceBroadcastPayload;
+    isMine: boolean;
+    needsTap: boolean;
+  } | null>(null);
   const [serverInfo, setServerInfo] = useState<{
     primaryUrl: string;
     qrDataUrl: string;
@@ -44,8 +50,16 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
   } | null>(null);
 
   useEffect(() => {
+    let clearTimer: number | null = null;
     const offVoice = gameSocket.onVoice((payload) => {
-      if (payload.seatIndex === state.mySeatIndex) {
+      const isMine = payload.seatIndex === state.mySeatIndex;
+      setLatestVoice({ payload, isMine, needsTap: false });
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+      clearTimer = window.setTimeout(() => {
+        setLatestVoice((cur) => (cur?.payload.id === payload.id ? null : cur));
+      }, 20000);
+
+      if (isMine) {
         setSpeakingSeat(payload.seatIndex);
         window.setTimeout(() => {
           setSpeakingSeat((cur) => (cur === payload.seatIndex ? null : cur));
@@ -55,10 +69,20 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
       voiceIntercom.enqueuePlayback(
         payload,
         (p) => setSpeakingSeat(p.seatIndex),
-        (p) => setSpeakingSeat((cur) => (cur === p.seatIndex ? null : cur))
+        (p, blocked) => {
+          setSpeakingSeat((cur) => (cur === p.seatIndex ? null : cur));
+          if (blocked) {
+            setLatestVoice((cur) =>
+              cur?.payload.id === p.id ? { ...cur, needsTap: true } : cur
+            );
+          }
+        }
       );
     });
-    return offVoice;
+    return () => {
+      offVoice();
+      if (clearTimer !== null) window.clearTimeout(clearTimer);
+    };
   }, [state.mySeatIndex]);
 
   useEffect(() => {
@@ -352,6 +376,45 @@ export const LobbyScreen: React.FC<LobbyScreenProps> = ({
             </div>
           ))}
         </div>
+
+        {latestVoice && (
+          <button
+            type="button"
+            onClick={() => {
+              setLatestVoice((cur) => (cur ? { ...cur, needsTap: false } : null));
+              void voiceIntercom.playNow(
+                latestVoice.payload,
+                () => setSpeakingSeat(latestVoice.payload.seatIndex),
+                () =>
+                  setSpeakingSeat((cur) =>
+                    cur === latestVoice.payload.seatIndex ? null : cur
+                  )
+              );
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 14px',
+              borderRadius: 999,
+              background: latestVoice.needsTap
+                ? 'linear-gradient(90deg, #d97706, #ea580c)'
+                : 'rgba(6, 36, 24, 0.92)',
+              border: '1.5px solid #4ade80',
+              color: '#fff',
+              fontSize: 12,
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            <span>{latestVoice.isMine ? '🎙️' : '🔊'}</span>
+            <span>
+              {latestVoice.isMine
+                ? `我的语音 ${(latestVoice.payload.durationMs / 1000).toFixed(1)}"（点此试听）`
+                : `${latestVoice.payload.senderName} ${(latestVoice.payload.durationMs / 1000).toFixed(1)}"（点此重听）`}
+            </span>
+          </button>
+        )}
 
         {error && (
           <div

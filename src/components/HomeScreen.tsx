@@ -225,7 +225,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               黄骅尖子顶
             </div>
             <div style={{ fontSize: 10, color: '#b4e4ce', letterSpacing: 1 }}>
-              地道打娘娘 · 对红五通杀 · v2.1 纯横屏语音版
+              地道打娘娘 · 对红五通杀 · v2.2 纯横屏语音版
             </div>
           </div>
         </div>

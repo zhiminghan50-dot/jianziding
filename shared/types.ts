@@ -154,7 +154,8 @@ export interface VoiceBroadcastPayload {
   senderName: string;
   avatar: string;
   durationMs: number;
-  audio: ArrayBuffer | Uint8Array;
+  /** Standard 12kHz 16-bit mono PCM WAV encoded as base64 for 100% iOS/Android/proxy reliability */
+  audioBase64: string;
 }
 
 export interface PlayerPublicView {

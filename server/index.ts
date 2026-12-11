@@ -212,7 +212,11 @@ io.on('connection', (socket) => {
   socket.on(
     'room:voice',
     (
-      payload: { audio: Buffer | Uint8Array | ArrayBuffer; durationMs: number },
+      payload: {
+        audioBase64?: string;
+        audio?: Buffer | Uint8Array | ArrayBuffer;
+        durationMs: number;
+      },
       cb
     ) => {
       const res = roomManager.handleVoice(socket, payload);

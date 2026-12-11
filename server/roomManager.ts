@@ -47,7 +47,7 @@ export class RoomManager {
     this.io = io;
 
     // Periodic cleanup of stale rooms (inactive > 45 min with no online humans)
-    setInterval(() => {
+    const cleanupTimer = setInterval(() => {
       const now = Date.now();
       for (const [code, room] of this.rooms.entries()) {
         const hasOnlineHuman = room.engine.seats.some(
@@ -59,6 +59,7 @@ export class RoomManager {
         }
       }
     }, 5 * 60 * 1000);
+    cleanupTimer.unref();
   }
 
   private generateRoomCode(): string {
@@ -540,22 +541,33 @@ export class RoomManager {
 
   handleVoice(
     socket: Socket,
-    payload: { audio: Buffer | Uint8Array | ArrayBuffer; durationMs: number }
+    payload: {
+      audioBase64?: string;
+      audio?: Buffer | Uint8Array | ArrayBuffer;
+      durationMs: number;
+    }
   ): { ok: boolean; error?: string } {
     const ctx = this.getContext(socket);
     if (!ctx) return { ok: false, error: '未在房间内' };
-    if (!payload?.audio) return { ok: false, error: '语音数据为空' };
 
-    const buf = Buffer.isBuffer(payload.audio)
-      ? payload.audio
-      : payload.audio instanceof ArrayBuffer
-      ? Buffer.from(payload.audio)
-      : Buffer.from(payload.audio.buffer, payload.audio.byteOffset, payload.audio.byteLength);
-
-    if (buf.byteLength < 100) {
-      return { ok: false, error: '录音时间太短' };
+    let audioBase64 = typeof payload?.audioBase64 === 'string' ? payload.audioBase64 : '';
+    if (!audioBase64 && payload?.audio) {
+      const buf = Buffer.isBuffer(payload.audio)
+        ? payload.audio
+        : payload.audio instanceof ArrayBuffer
+        ? Buffer.from(payload.audio)
+        : Buffer.from(
+            payload.audio.buffer,
+            payload.audio.byteOffset,
+            payload.audio.byteLength
+          );
+      audioBase64 = buf.toString('base64');
     }
-    if (buf.byteLength > 1.2 * 1024 * 1024) {
+
+    if (!audioBase64 || audioBase64.length < 120) {
+      return { ok: false, error: '录音时间太短或无声音' };
+    }
+    if (audioBase64.length > 1.6 * 1024 * 1024) {
       return { ok: false, error: '语音太长，请控制在 12 秒以内' };
     }
 
@@ -571,7 +583,7 @@ export class RoomManager {
       senderName: ctx.seat.name,
       avatar: ctx.seat.avatar,
       durationMs,
-      audio: buf,
+      audioBase64,
     });
 
     return { ok: true };

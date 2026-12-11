@@ -11,7 +11,12 @@ import {
   Zap,
 } from 'lucide-react';
 import { analyzePattern, canBeat, findBeatingMoves } from '../../shared/patterns.ts';
-import type { FXEvent, PlayerCount, RoomPublicState } from '../../shared/types.ts';
+import type {
+  FXEvent,
+  PlayerCount,
+  RoomPublicState,
+  VoiceBroadcastPayload,
+} from '../../shared/types.ts';
 import { gameSocket } from '../services/socket.ts';
 import { soundManager } from '../services/sound.ts';
 import { voiceIntercom } from '../services/voice.ts';
@@ -95,6 +100,11 @@ export const TableScreen: React.FC<TableScreenProps> = ({
   const [countdown, setCountdown] = useState<number | null>(null);
   const [liveFX, setLiveFX] = useState<FXEvent | null>(null);
   const [speakingSeat, setSpeakingSeat] = useState<number | null>(null);
+  const [latestVoice, setLatestVoice] = useState<{
+    payload: VoiceBroadcastPayload;
+    isMine: boolean;
+    needsTap: boolean;
+  } | null>(null);
 
   const lastFxIdRef = useRef<string | null>(null);
   const lastPhaseRef = useRef(state.phase);
@@ -107,11 +117,18 @@ export const TableScreen: React.FC<TableScreenProps> = ({
     state.phase === 'BIDDING' &&
     state.bidState?.currentBidder === state.mySeatIndex;
 
-  // Room-wide voice listener: plays all incoming voices (skipping own echo) and highlights speaker's seat!
+  // Room-wide voice listener: plays all incoming voices (skipping own echo) + shows tap-to-replay pill!
   useEffect(() => {
+    let clearVoiceTimer: number | null = null;
     const offVoice = gameSocket.onVoice((payload) => {
-      if (payload.seatIndex === state.mySeatIndex) {
-        // Show brief indicator on my own avatar without playing local echo feedback
+      const isMine = payload.seatIndex === state.mySeatIndex;
+      setLatestVoice({ payload, isMine, needsTap: false });
+      if (clearVoiceTimer !== null) window.clearTimeout(clearVoiceTimer);
+      clearVoiceTimer = window.setTimeout(() => {
+        setLatestVoice((cur) => (cur?.payload.id === payload.id ? null : cur));
+      }, 20000);
+
+      if (isMine) {
         setSpeakingSeat(payload.seatIndex);
         window.setTimeout(() => {
           setSpeakingSeat((cur) => (cur === payload.seatIndex ? null : cur));
@@ -122,11 +139,20 @@ export const TableScreen: React.FC<TableScreenProps> = ({
       voiceIntercom.enqueuePlayback(
         payload,
         (p) => setSpeakingSeat(p.seatIndex),
-        (p) =>
-          setSpeakingSeat((cur) => (cur === p.seatIndex ? null : cur))
+        (p, blocked) => {
+          setSpeakingSeat((cur) => (cur === p.seatIndex ? null : cur));
+          if (blocked) {
+            setLatestVoice((cur) =>
+              cur?.payload.id === p.id ? { ...cur, needsTap: true } : cur
+            );
+          }
+        }
       );
     });
-    return offVoice;
+    return () => {
+      offVoice();
+      if (clearVoiceTimer !== null) window.clearTimeout(clearVoiceTimer);
+    };
   }, [state.mySeatIndex]);
 
   // Live countdown ticker
@@ -719,6 +745,55 @@ export const TableScreen: React.FC<TableScreenProps> = ({
             </div>
           )}
         </div>
+
+        {/* Latest Voice Replay / Self-Test Pill */}
+        {latestVoice && (
+          <button
+            type="button"
+            onClick={() => {
+              setLatestVoice((cur) => (cur ? { ...cur, needsTap: false } : null));
+              void voiceIntercom.playNow(
+                latestVoice.payload,
+                () => setSpeakingSeat(latestVoice.payload.seatIndex),
+                () =>
+                  setSpeakingSeat((cur) =>
+                    cur === latestVoice.payload.seatIndex ? null : cur
+                  )
+              );
+            }}
+            style={{
+              position: 'absolute',
+              bottom: 6,
+              right: 12,
+              zIndex: 26,
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: 6,
+              padding: '5px 12px',
+              borderRadius: 999,
+              background: latestVoice.needsTap
+                ? 'linear-gradient(90deg, #d97706, #ea580c)'
+                : 'rgba(6, 36, 24, 0.92)',
+              border: latestVoice.needsTap
+                ? '1.5px solid #fef08a'
+                : '1.5px solid #4ade80',
+              color: '#fff',
+              fontSize: 11.5,
+              fontWeight: 800,
+              cursor: 'pointer',
+              boxShadow: '0 4px 14px rgba(0,0,0,0.45)',
+            }}
+          >
+            <span>{latestVoice.isMine ? '🎙️' : '🔊'}</span>
+            <span>
+              {latestVoice.isMine
+                ? `我的语音 ${(latestVoice.payload.durationMs / 1000).toFixed(1)}"（点此试听）`
+                : latestVoice.needsTap
+                ? `点此收听 ${latestVoice.payload.senderName} 的语音`
+                : `${latestVoice.payload.senderName} ${(latestVoice.payload.durationMs / 1000).toFixed(1)}"（点此重听）`}
+            </span>
+          </button>
+        )}
 
         {/* Latest Chat Bubble */}
         {latestChat && Date.now() - latestChat.timestamp < 6500 && (

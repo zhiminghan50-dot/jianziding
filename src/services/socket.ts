@@ -240,10 +240,10 @@ class GameSocketClient {
   }
 
   sendVoice(
-    audio: ArrayBuffer,
+    audioBase64: string,
     durationMs: number
   ): Promise<{ ok: boolean; error?: string }> {
-    return this.emitAck('room:voice', { audio, durationMs });
+    return this.emitAck('room:voice', { audioBase64, durationMs });
   }
 
   leaveRoom(): void {
