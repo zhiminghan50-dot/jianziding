@@ -1,0 +1,879 @@
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  BookOpen,
+  Lightbulb,
+  LogOut,
+  MessageCircle,
+  RotateCcw,
+  Send,
+  Volume2,
+  VolumeX,
+  Zap,
+} from 'lucide-react';
+import { analyzePattern, canBeat, findBeatingMoves } from '../../shared/patterns.ts';
+import type { PlayerCount, RoomPublicState } from '../../shared/types.ts';
+import { gameSocket } from '../services/socket.ts';
+import { soundManager } from '../services/sound.ts';
+import { CallFriendModal } from './CallFriendModal.tsx';
+import { CardHand } from './CardHand.tsx';
+import { PlayingCard } from './PlayingCard.tsx';
+import { SeatPanel } from './SeatPanel.tsx';
+import { SettlementModal } from './SettlementModal.tsx';
+import { SpecialFXOverlay } from './SpecialFXOverlay.tsx';
+
+interface TableScreenProps {
+  state: RoomPublicState;
+  onLeave: () => void;
+  onOpenRules: () => void;
+}
+
+const QUICK_CHATS = [
+  '快点儿吧，我等得花儿都谢了！',
+  '队友给力，配合漂亮！',
+  '小心我的对红四启炸！',
+  '对红五在手，天下我有！',
+  '这牌顶得太狠了！',
+  '再来一局，决战到天亮！',
+];
+
+interface OpponentSlotSpec {
+  style: React.CSSProperties;
+  side: 'left' | 'right' | 'top';
+}
+
+function getLandscapeOpponentSlots(playerCount: PlayerCount): OpponentSlotSpec[] {
+  switch (playerCount) {
+    case 3:
+      // Classic Tencent DouDiZhu left & right seating!
+      return [
+        { style: { right: 14, top: '20%' }, side: 'right' },
+        { style: { left: 14, top: '20%' }, side: 'left' },
+      ];
+    case 4:
+      return [
+        { style: { right: 12, top: '34%' }, side: 'right' },
+        {
+          style: { left: '50%', top: 4, transform: 'translateX(-50%)' },
+          side: 'top',
+        },
+        { style: { left: 12, top: '34%' }, side: 'left' },
+      ];
+    case 5:
+      return [
+        { style: { right: 10, top: '42%' }, side: 'right' },
+        { style: { right: '20%', top: 4 }, side: 'top' },
+        { style: { left: '20%', top: 4 }, side: 'top' },
+        { style: { left: 10, top: '42%' }, side: 'left' },
+      ];
+    case 6:
+      return [
+        { style: { right: 10, top: '52%' }, side: 'right' },
+        { style: { right: 10, top: '8%' }, side: 'right' },
+        {
+          style: { left: '50%', top: 4, transform: 'translateX(-50%)' },
+          side: 'top',
+        },
+        { style: { left: 10, top: '8%' }, side: 'left' },
+        { style: { left: 10, top: '52%' }, side: 'left' },
+      ];
+  }
+}
+
+export const TableScreen: React.FC<TableScreenProps> = ({
+  state,
+  onLeave,
+  onOpenRules,
+}) => {
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [hintIndex, setHintIndex] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+  const [muted, setMuted] = useState(soundManager.isMuted());
+  const [chatOpen, setChatOpen] = useState(false);
+  const [chatInput, setChatInput] = useState('');
+  const [shakeClass, setShakeClass] = useState('');
+  const [countdown, setCountdown] = useState<number | null>(null);
+
+  const lastFxIdRef = useRef<string | null>(null);
+  const lastPhaseRef = useRef(state.phase);
+  const lastTrickKeyRef = useRef<string>('');
+
+  const me = state.seats[state.mySeatIndex];
+  const isMyTurn =
+    state.phase === 'PLAYING' && state.currentTurn === state.mySeatIndex;
+  const isMyBid =
+    state.phase === 'BIDDING' &&
+    state.bidState?.currentBidder === state.mySeatIndex;
+
+  // Live countdown ticker for DouDiZhu alarm clock
+  useEffect(() => {
+    if (!state.turnDeadline || state.phase === 'FINISHED') {
+      setCountdown(null);
+      return;
+    }
+    const update = () => {
+      const rem = Math.max(
+        0,
+        Math.ceil((state.turnDeadline! - Date.now()) / 1000)
+      );
+      setCountdown(rem);
+    };
+    update();
+    const id = setInterval(update, 500);
+    return () => clearInterval(id);
+  }, [state.turnDeadline, state.phase, state.currentTurn]);
+
+  useEffect(() => {
+    const handSet = new Set(state.myHand.map((c) => c.id));
+    setSelectedIds((prev) => {
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (handSet.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [state.myHand]);
+
+  useEffect(() => {
+    setHintIndex(0);
+  }, [state.currentTurn, state.activeTrick?.seatIndex, state.activeTrick?.pattern.label]);
+
+  useEffect(() => {
+    const key = state.activeTrick
+      ? `${state.activeTrick.seatIndex}:${state.activeTrick.cards.map((c) => c.id).join(',')}`
+      : '';
+    if (key && key !== lastTrickKeyRef.current) {
+      lastTrickKeyRef.current = key;
+      soundManager.playCardSnap();
+    } else if (!key) {
+      lastTrickKeyRef.current = '';
+    }
+  }, [state.activeTrick]);
+
+  useEffect(() => {
+    const fx = state.lastFX;
+    if (!fx || fx.id === lastFxIdRef.current) return;
+    lastFxIdRef.current = fx.id;
+    soundManager.playFX(fx.type);
+
+    if (
+      fx.type === 'RED_FIVE_PAIR' ||
+      fx.type === 'BOMB_4' ||
+      fx.type === 'JOKER_PAIR' ||
+      fx.type === 'QIZHA'
+    ) {
+      setShakeClass('table-shake-lg');
+      const t = setTimeout(() => setShakeClass(''), 680);
+      return () => clearTimeout(t);
+    }
+    if (fx.type === 'BOMB_3') {
+      setShakeClass('table-shake-sm');
+      const t = setTimeout(() => setShakeClass(''), 440);
+      return () => clearTimeout(t);
+    }
+  }, [state.lastFX]);
+
+  useEffect(() => {
+    if (
+      lastPhaseRef.current !== 'FINISHED' &&
+      state.phase === 'FINISHED' &&
+      state.settlement
+    ) {
+      soundManager.playVictory(state.myTeam === state.settlement.winningTeam);
+    }
+    lastPhaseRef.current = state.phase;
+  }, [state.phase, state.settlement, state.myTeam]);
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => {
+      setToast((cur) => (cur === msg ? null : cur));
+    }, 2200);
+  };
+
+  const availableMoves = useMemo(() => {
+    if (!isMyTurn) return [];
+    return findBeatingMoves(state.myHand, state.activeTrick, state.mySeatIndex);
+  }, [isMyTurn, state.myHand, state.activeTrick, state.mySeatIndex]);
+
+  const selectedCards = useMemo(
+    () => state.myHand.filter((c) => selectedIds.has(c.id)),
+    [state.myHand, selectedIds]
+  );
+
+  const selectedPattern = useMemo(() => {
+    if (selectedCards.length === 0) return null;
+    return analyzePattern(selectedCards, state.activeTrick, state.mySeatIndex);
+  }, [selectedCards, state.activeTrick, state.mySeatIndex]);
+
+  const canPlaySelected = useMemo(() => {
+    if (!isMyTurn || !selectedPattern) return false;
+    if (!state.activeTrick) return true;
+    return canBeat(selectedPattern, state.activeTrick.pattern);
+  }, [isMyTurn, selectedPattern, state.activeTrick]);
+
+  const handlePlay = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) {
+      showToast('请先点击或滑动选择要出的牌');
+      return;
+    }
+    const res = await gameSocket.play(ids);
+    if (!res.ok) {
+      showToast(res.error || '当前牌型无法压制上家');
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handleQuickQizha = async () => {
+    const res = await gameSocket.play(['H4', 'D4']);
+    if (!res.ok) {
+      showToast(res.error || '无法启炸');
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handlePass = async () => {
+    soundManager.playPass();
+    const res = await gameSocket.pass();
+    if (!res.ok) {
+      showToast(res.error || '当前不能不出');
+    } else {
+      setSelectedIds(new Set());
+    }
+  };
+
+  const handleHint = () => {
+    if (availableMoves.length === 0) {
+      showToast('没有能压过上家的牌，请点“不出”');
+      return;
+    }
+    const pick = availableMoves[hintIndex % availableMoves.length];
+    setHintIndex((i) => i + 1);
+    soundManager.playSelect();
+    setSelectedIds(new Set(pick.cards.map((c) => c.id)));
+  };
+
+  const toggleMute = () => {
+    const next = !muted;
+    soundManager.setMuted(next);
+    setMuted(next);
+  };
+
+  const handleSendChat = (text: string) => {
+    const t = text.trim();
+    if (!t) return;
+    gameSocket.sendChat(t);
+    setChatInput('');
+    setChatOpen(false);
+  };
+
+  const n = state.config.playerCount;
+  const opponentSlots = getLandscapeOpponentSlots(n);
+  const opponents = useMemo(() => {
+    const list: {
+      seat: NonNullable<RoomPublicState['seats'][number]>;
+      slot: OpponentSlotSpec;
+    }[] = [];
+    for (let rel = 1; rel < n; rel++) {
+      const idx = (state.mySeatIndex + rel) % n;
+      const seat = state.seats[idx];
+      if (seat) {
+        list.push({ seat, slot: opponentSlots[rel - 1] });
+      }
+    }
+    return list;
+  }, [n, state.mySeatIndex, state.seats, opponentSlots]);
+
+  const myTeamName =
+    state.myTeam === 'A'
+      ? state.teamALabel
+      : state.myTeam === 'B'
+      ? state.teamBLabel
+      : '待定';
+
+  const latestChat = state.chat[state.chat.length - 1];
+
+  return (
+    <div
+      className={`ddz-table-bg ${shakeClass}`}
+      style={{
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        paddingLeft: 'var(--safe-left)',
+        paddingRight: 'var(--safe-right)',
+      }}
+    >
+      <div className="ddz-table-arc" />
+      <div className="ddz-watermark">
+        <h2>黄骅 · 尖子顶</h2>
+        <p>对红五通杀 · 对红四启炸</p>
+      </div>
+
+      {/* ==================== SLIM DOUDIZHU TOP BAR ==================== */}
+      <header
+        style={{
+          position: 'relative',
+          zIndex: 28,
+          height: 36,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          padding: '0 12px',
+          background:
+            'linear-gradient(180deg, rgba(4, 20, 14, 0.88) 0%, rgba(4, 20, 14, 0.28) 100%)',
+          borderBottom: '1px solid rgba(255, 228, 148, 0.16)',
+        }}
+      >
+        {/* Left: Exit + Room Info */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            className="ddz-btn-ghost"
+            style={{ padding: '4px 8px' }}
+            onClick={onLeave}
+          >
+            <LogOut size={13} />
+          </button>
+          <span
+            style={{
+              fontSize: 11.5,
+              fontWeight: 900,
+              color: '#ffe88e',
+              background: 'rgba(0,0,0,0.35)',
+              padding: '3px 9px',
+              borderRadius: 999,
+              border: '1px solid rgba(255,228,148,0.28)',
+            }}
+          >
+            房 {state.roomCode} · 第{state.roundNumber}局
+          </span>
+          <span
+            style={{
+              fontSize: 10.5,
+              fontWeight: 700,
+              color: '#c7e9d8',
+              background: 'rgba(0,0,0,0.28)',
+              padding: '2px 8px',
+              borderRadius: 999,
+            }}
+          >
+            {state.config.winMode === 'FIRST_OUT' ? '首出即胜' : '全员出完'}
+          </span>
+        </div>
+
+        {/* Center: Classic Recessed Bottom-Card Tray / Called Card / Multiplier */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          {state.config.playerCount === 3 &&
+            state.revealedBottomCards.length > 0 && (
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 4,
+                  padding: '2px 8px',
+                  borderRadius: 10,
+                  background: 'rgba(3, 18, 12, 0.85)',
+                  border: '1px solid rgba(255, 226, 138, 0.4)',
+                }}
+              >
+                <span style={{ fontSize: 10, color: '#ffe88e', fontWeight: 800 }}>
+                  底牌
+                </span>
+                {state.revealedBottomCards.map((c) => (
+                  <PlayingCard key={c.id} card={c} size="tiny" playerCount={3} />
+                ))}
+              </div>
+            )}
+
+          {state.callFriendState?.calledCardLabel && (
+            <span
+              style={{
+                padding: '2px 10px',
+                borderRadius: 999,
+                background: 'rgba(153, 27, 27, 0.9)',
+                border: '1px solid #ffe88e',
+                fontSize: 11,
+                fontWeight: 900,
+                color: '#fff6d1',
+              }}
+            >
+              🔍 找队友：{state.callFriendState.calledCardLabel}
+            </span>
+          )}
+
+          <span
+            style={{
+              padding: '2px 10px',
+              borderRadius: 999,
+              background:
+                state.multiplier > 1
+                  ? 'linear-gradient(90deg, #b91c1c, #ea580c)'
+                  : 'rgba(0,0,0,0.34)',
+              border: '1px solid rgba(255, 226, 138, 0.4)',
+              fontSize: 11.5,
+              fontWeight: 900,
+              color: '#fff4c2',
+            }}
+          >
+            倍数 ×{state.multiplier}
+          </span>
+        </div>
+
+        {/* Right: Chat / Sound / Rules */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <button
+            className="ddz-btn-ghost"
+            style={{ padding: '4px 8px' }}
+            onClick={() => setChatOpen((v) => !v)}
+          >
+            <MessageCircle size={13} />
+          </button>
+          <button
+            className="ddz-btn-ghost"
+            style={{ padding: '4px 8px' }}
+            onClick={toggleMute}
+          >
+            {muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+          </button>
+          <button
+            className="ddz-btn-ghost"
+            style={{ padding: '4px 9px' }}
+            onClick={onOpenRules}
+          >
+            <BookOpen size={13} />
+            规则
+          </button>
+        </div>
+      </header>
+
+      {/* ==================== MIDDLE WIDESCREEN ARENA ==================== */}
+      <div style={{ position: 'relative', flex: 1, width: '100%' }}>
+        {/* All Opponent Seats around the table */}
+        {opponents.map(({ seat, slot }) => (
+          <SeatPanel
+            key={seat.seatIndex}
+            seat={seat}
+            isCurrentTurn={
+              (state.phase === 'PLAYING' && state.currentTurn === seat.seatIndex) ||
+              (state.phase === 'BIDDING' &&
+                state.bidState?.currentBidder === seat.seatIndex)
+            }
+            countdown={countdown}
+            playerCount={n}
+            positionStyle={slot.style}
+            side={slot.side}
+          />
+        ))}
+
+        {/* Center Status / My Own Played Cards / Qizha Alert */}
+        <div
+          style={{
+            position: 'absolute',
+            left: '50%',
+            bottom: 8,
+            transform: 'translateX(-50%)',
+            zIndex: 20,
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 5,
+            width: '100%',
+            pointerEvents: 'none',
+          }}
+        >
+          {/* Toast message */}
+          {toast && (
+            <div
+              style={{
+                padding: '4px 14px',
+                borderRadius: 999,
+                background: 'rgba(185, 28, 28, 0.94)',
+                border: '1px solid #fecaca',
+                fontSize: 12,
+                fontWeight: 800,
+                color: '#fff',
+              }}
+            >
+              {toast}
+            </div>
+          )}
+
+          {/* Qizha Flashing Alert */}
+          {state.canQizha && (
+            <div
+              style={{
+                fontSize: 12,
+                fontWeight: 900,
+                color: '#7ef3ff',
+                background: 'rgba(2, 62, 138, 0.92)',
+                padding: '4px 14px',
+                borderRadius: 999,
+                border: '1.5px solid #7ef3ff',
+                boxShadow: '0 0 18px rgba(0, 226, 255, 0.65)',
+              }}
+            >
+              ⚡ 发现炸弹！点击【对红四·启炸】把炸弹收进手牌！
+            </div>
+          )}
+
+          {/* My own last played cards / pass stamp (when not my turn) */}
+          {!isMyTurn && me?.lastAction && state.phase === 'PLAYING' && (
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+              {me.lastAction.cards && me.lastAction.cards.length > 0 ? (
+                <div style={{ display: 'flex', alignItems: 'center' }}>
+                  {me.lastAction.cards.map((c, idx) => (
+                    <PlayingCard
+                      key={c.id}
+                      card={c}
+                      size="small"
+                      playerCount={n}
+                      style={{ marginLeft: idx === 0 ? 0 : -16, zIndex: idx + 1 }}
+                    />
+                  ))}
+                </div>
+              ) : (
+                <div className="pass-stamp">{me.lastAction.text}</div>
+              )}
+            </div>
+          )}
+
+          {/* Phase hints */}
+          {state.phase === 'BIDDING' && !isMyBid && (
+            <div className="pass-stamp" style={{ fontSize: 13, letterSpacing: 1 }}>
+              等待 {state.seats[state.bidState?.currentBidder ?? 0]?.name} 叫庄拿底牌...
+            </div>
+          )}
+
+          {state.phase === 'CALL_FRIEND' &&
+            state.callFriendState &&
+            state.callFriendState.callerSeat !== state.mySeatIndex && (
+              <div className="pass-stamp" style={{ fontSize: 13, letterSpacing: 1 }}>
+                等待 {state.seats[state.callFriendState.callerSeat]?.name} 指定队友或独打...
+              </div>
+            )}
+
+          {/* Bidding Action Buttons (DouDiZhu style!) */}
+          {isMyBid && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 12,
+                pointerEvents: 'auto',
+              }}
+            >
+              <button
+                className="ddz-btn ddz-btn-orange"
+                onClick={() => void gameSocket.bid(false)}
+              >
+                不叫
+              </button>
+              {countdown !== null && (
+                <div className={`ddz-clock ${countdown <= 5 ? 'urgent' : ''}`}>
+                  {countdown}
+                </div>
+              )}
+              <button
+                className="ddz-btn ddz-btn-yellow"
+                onClick={() => void gameSocket.bid(true)}
+              >
+                👑 叫庄拿底牌 (1打2)
+              </button>
+            </div>
+          )}
+
+          {/* Playing Action Bar (Exact Happy DouDiZhu floating horizontal bar!) */}
+          {isMyTurn && (
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 10,
+                pointerEvents: 'auto',
+              }}
+            >
+              {!state.isFreeLead && (
+                <button
+                  className={
+                    availableMoves.length === 0
+                      ? 'ddz-btn ddz-btn-crimson'
+                      : 'ddz-btn ddz-btn-orange'
+                  }
+                  onClick={() => void handlePass()}
+                >
+                  {availableMoves.length === 0 ? '要不起' : '不出'}
+                </button>
+              )}
+
+              <button className="ddz-btn ddz-btn-blue" onClick={handleHint}>
+                <Lightbulb size={14} />
+                提示
+              </button>
+
+              {countdown !== null && (
+                <div className={`ddz-clock ${countdown <= 5 ? 'urgent' : ''}`}>
+                  {countdown}
+                </div>
+              )}
+
+              {state.canQizha && (
+                <button
+                  className="ddz-btn ddz-btn-qizha"
+                  onClick={() => void handleQuickQizha()}
+                >
+                  <Zap size={15} />
+                  对红四·启炸
+                </button>
+              )}
+
+              <button
+                className="ddz-btn ddz-btn-yellow"
+                disabled={!canPlaySelected}
+                onClick={() => void handlePlay()}
+              >
+                {selectedPattern && canPlaySelected
+                  ? `出牌 · ${selectedPattern.label}`
+                  : '出牌'}
+              </button>
+
+              {selectedIds.size > 0 && (
+                <button
+                  className="ddz-btn-ghost"
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  <RotateCcw size={12} />
+                  重选
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Latest Chat Bubble */}
+        {latestChat && Date.now() - latestChat.timestamp < 6500 && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 6,
+              left: 12,
+              zIndex: 25,
+              maxWidth: 240,
+              padding: '4px 10px',
+              borderRadius: 10,
+              background: 'rgba(4, 24, 17, 0.9)',
+              border: '1px solid rgba(255, 228, 148, 0.4)',
+              fontSize: 11.5,
+              color: '#fff7de',
+            }}
+          >
+            <b style={{ color: '#ffe88e' }}>{latestChat.senderName}：</b>
+            {latestChat.text}
+          </div>
+        )}
+      </div>
+
+      {/* ==================== BOTTOM WIDESCREEN HAND + MY PROFILE ==================== */}
+      <footer
+        style={{
+          position: 'relative',
+          zIndex: 30,
+          display: 'flex',
+          alignItems: 'flex-end',
+          gap: 8,
+          padding: '0 10px 6px',
+          background:
+            'linear-gradient(0deg, rgba(3, 16, 11, 0.92) 0%, rgba(3, 16, 11, 0.45) 70%, transparent 100%)',
+        }}
+      >
+        {/* Bottom-Left: My Compact Avatar & Team Badge (just like Happy DouDiZhu!) */}
+        {me && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              padding: '5px 9px',
+              borderRadius: 12,
+              background: 'rgba(4, 24, 17, 0.88)',
+              border: isMyTurn
+                ? '1.5px solid #ffe88e'
+                : '1px solid rgba(255, 228, 148, 0.3)',
+              flexShrink: 0,
+              marginBottom: 4,
+            }}
+          >
+            <div
+              className={`ddz-avatar-frame ${isMyTurn ? 'active-turn' : ''}`}
+              style={{ width: 38, height: 38, fontSize: 20, borderRadius: 10 }}
+            >
+              {me.avatar}
+            </div>
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 900, color: '#fff8de' }}>
+                {me.name}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginTop: 2 }}>
+                <span
+                  style={{
+                    fontSize: 9.5,
+                    fontWeight: 900,
+                    padding: '1px 6px',
+                    borderRadius: 5,
+                    background:
+                      state.myTeam === 'A'
+                        ? 'linear-gradient(90deg, #b91c1c, #dc2626)'
+                        : state.myTeam === 'B'
+                        ? 'linear-gradient(90deg, #1d4ed8, #2563eb)'
+                        : 'rgba(255,255,255,0.14)',
+                    color: '#fff',
+                  }}
+                >
+                  {myTeamName}
+                </span>
+                <span
+                  style={{
+                    fontSize: 10.5,
+                    fontWeight: 800,
+                    color: me.score >= 0 ? '#ffe88e' : '#fca5a5',
+                  }}
+                >
+                  {me.score >= 0 ? `+${me.score}` : me.score}
+                </span>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Widescreen Fanned Card Hand */}
+        {state.myHand.length > 0 ? (
+          <CardHand
+            cards={state.myHand}
+            selectedIds={selectedIds}
+            playerCount={n}
+            onChangeSelected={setSelectedIds}
+          />
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              textAlign: 'center',
+              padding: '22px 0',
+              fontSize: 14,
+              fontWeight: 900,
+              color: '#ffe88e',
+            }}
+          >
+            🏆 你已第 {me?.finishOrder ?? 1} 游出完，观战队友冲刺中...
+          </div>
+        )}
+      </footer>
+
+      {/* ==================== QUICK CHAT MODAL ==================== */}
+      {chatOpen && (
+        <div className="ddz-modal-backdrop" onClick={() => setChatOpen(false)}>
+          <div
+            className="glass-panel"
+            style={{
+              width: '100%',
+              maxWidth: 460,
+              padding: 14,
+              display: 'grid',
+              gap: 8,
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div style={{ fontSize: 13.5, fontWeight: 900, color: '#ffe88e' }}>
+              💬 牌桌快捷喊话
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: '1fr 1fr',
+                gap: 6,
+              }}
+            >
+              {QUICK_CHATS.map((phrase) => (
+                <button
+                  key={phrase}
+                  className="ddz-btn-ghost"
+                  style={{
+                    justifyContent: 'flex-start',
+                    padding: '6px 10px',
+                    borderRadius: 10,
+                    fontSize: 11.5,
+                    whiteSpace: 'normal',
+                    textAlign: 'left',
+                  }}
+                  onClick={() => handleSendChat(phrase)}
+                >
+                  {phrase}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <input
+                value={chatInput}
+                maxLength={50}
+                onChange={(e) => setChatInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleSendChat(chatInput);
+                }}
+                placeholder="输入自定义消息..."
+                style={{
+                  flex: 1,
+                  padding: '7px 10px',
+                  borderRadius: 10,
+                  border: '1px solid rgba(255,226,138,0.35)',
+                  background: 'rgba(0,0,0,0.35)',
+                  color: '#fff',
+                  fontSize: 12.5,
+                }}
+              />
+              <button
+                className="ddz-btn ddz-btn-yellow"
+                style={{ padding: '6px 14px' }}
+                onClick={() => handleSendChat(chatInput)}
+              >
+                <Send size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== CALL FRIEND MODAL ==================== */}
+      {state.phase === 'CALL_FRIEND' &&
+        state.callFriendState &&
+        state.callFriendState.callerSeat === state.mySeatIndex &&
+        state.callFriendState.eligibleCards && (
+          <CallFriendModal
+            markerLabel={state.callFriendState.markerLabel}
+            playerCount={n}
+            eligibleCards={state.callFriendState.eligibleCards}
+            onSubmit={(cardId) => void gameSocket.callFriend(cardId)}
+          />
+        )}
+
+      {/* ==================== SETTLEMENT MODAL ==================== */}
+      {state.phase === 'FINISHED' && state.settlement && (
+        <SettlementModal
+          settlement={state.settlement}
+          myTeam={state.myTeam}
+          mySeatIndex={state.mySeatIndex}
+          isHost={Boolean(me?.isHost)}
+          playerCount={n}
+          onNextRound={() => void gameSocket.startGame(false)}
+          onLeave={onLeave}
+        />
+      )}
+
+      {/* ==================== SPECIAL VFX OVERLAY ==================== */}
+      <SpecialFXOverlay fx={state.lastFX} playerCount={n} />
+    </div>
+  );
+};
